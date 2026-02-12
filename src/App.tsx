@@ -9,6 +9,14 @@ import CreateReminder from "./pages/CreateReminder";
 import Reminders from "./pages/Reminders";
 import Success from "./pages/Success";
 import NotFound from "./pages/NotFound";
+import AdminLayout from "./pages/admin/AdminLayout";
+import Dashboard from "./pages/admin/Dashboard";
+import AdminReminders from "./pages/admin/AdminReminders";
+import UsersRoles from "./pages/admin/UsersRoles";
+import EmailSettings from "./pages/admin/EmailSettings";
+import Templates from "./pages/admin/Templates";
+import Logs from "./pages/admin/Logs";
+import GuestControls from "./pages/admin/GuestControls";
 
 const queryClient = new QueryClient();
 
@@ -22,8 +30,17 @@ const App = () => (
           <Routes>
             <Route path="/auth" element={<Auth />} />
             <Route path="/" element={<CreateReminder />} />
-            <Route path="/reminders" element={<RequireAuth><Reminders /></RequireAuth>} />
+            <Route path="/reminders" element={<Reminders />} />
             <Route path="/success" element={<Success />} />
+            <Route path="/admin" element={<AdminLayout />}>
+              <Route index element={<Dashboard />} />
+              <Route path="reminders" element={<AdminReminders />} />
+              <Route path="users" element={<UsersRoles />} />
+              <Route path="email" element={<EmailSettings />} />
+              <Route path="templates" element={<Templates />} />
+              <Route path="logs" element={<Logs />} />
+              <Route path="guests" element={<GuestControls />} />
+            </Route>
             <Route path="*" element={<NotFound />} />
           </Routes>
         </AuthProvider>

@@ -5,3 +5,12 @@ verify_jwt = false
 
 [functions.send-test-email]
 verify_jwt = false
+
+[functions.create-reminder]
+verify_jwt = false
+
+[functions.get-guest-reminders]
+verify_jwt = false
+
+[functions.get-captcha-config]
+verify_jwt = false

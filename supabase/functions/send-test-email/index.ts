@@ -25,7 +25,32 @@ Deno.serve(async (req) => {
       });
     }
 
-    const { email, title, message } = await req.json();
+    const { email, title, message, is_guest, captcha_token } = await req.json();
+
+    // Verify captcha for guests
+    if (is_guest) {
+      if (!captcha_token) {
+        return new Response(JSON.stringify({ error: "Captcha verification required for guests." }), {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      const turnstileSecret = Deno.env.get("TURNSTILE_SECRET_KEY");
+      if (turnstileSecret) {
+        const cfRes = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({ secret: turnstileSecret, response: captcha_token }),
+        });
+        const cfData = await cfRes.json();
+        if (!cfData.success) {
+          return new Response(JSON.stringify({ error: "Captcha verification failed. Please try again." }), {
+            status: 400,
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        }
+      }
+    }
 
     const emailRes = await fetch("https://api.resend.com/emails", {
       method: "POST",
