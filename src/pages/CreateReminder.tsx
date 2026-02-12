@@ -57,7 +57,7 @@ export default function CreateReminder() {
     scheduledDate.setHours(hours, minutes, 0, 0);
 
     const { error } = await supabase.from("reminders").insert({
-      user_id: user!.id,
+      user_id: user?.id ?? null,
       title,
       message,
       email,
@@ -65,7 +65,7 @@ export default function CreateReminder() {
       timezone,
       repeat_type: repeatType,
       priority,
-    });
+    } as any);
 
     setLoading(false);
     if (error) {
@@ -81,7 +81,6 @@ export default function CreateReminder() {
       return;
     }
     try {
-      const { data: { session } } = await supabase.auth.getSession();
       const res = await supabase.functions.invoke("send-test-email", {
         body: { email, title, message },
       });
