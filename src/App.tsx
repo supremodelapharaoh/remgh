@@ -21,9 +21,9 @@ const App = () => (
         <AuthProvider>
           <Routes>
             <Route path="/auth" element={<Auth />} />
-            <Route path="/" element={<RequireAuth><CreateReminder /></RequireAuth>} />
+            <Route path="/" element={<CreateReminder />} />
             <Route path="/reminders" element={<RequireAuth><Reminders /></RequireAuth>} />
-            <Route path="/success" element={<RequireAuth><Success /></RequireAuth>} />
+            <Route path="/success" element={<Success />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </AuthProvider>
