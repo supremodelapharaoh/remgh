@@ -14,6 +14,7 @@ Deno.serve(async (req) => {
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const resendApiKey = Deno.env.get("RESEND_API_KEY");
+    const fromEmail = Deno.env.get("FROM_EMAIL");
 
     if (!resendApiKey) {
       return new Response(JSON.stringify({ error: "RESEND_API_KEY not configured" }), {
@@ -21,10 +22,15 @@ Deno.serve(async (req) => {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
+    if (!fromEmail) {
+      return new Response(JSON.stringify({ error: "FROM_EMAIL not configured" }), {
+        status: 500,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
 
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
-    // Find reminders that are due
     const now = new Date().toISOString();
     const { data: reminders, error } = await supabase
       .from("reminders")
@@ -37,7 +43,11 @@ Deno.serve(async (req) => {
     const results = [];
     for (const reminder of reminders ?? []) {
       try {
-        // Send email via Resend
+        const scheduledStr = new Date(reminder.scheduled_datetime).toLocaleString("en-US", {
+          dateStyle: "full",
+          timeStyle: "short",
+        });
+
         const emailRes = await fetch("https://api.resend.com/emails", {
           method: "POST",
           headers: {
@@ -45,18 +55,26 @@ Deno.serve(async (req) => {
             Authorization: `Bearer ${resendApiKey}`,
           },
           body: JSON.stringify({
-            from: "Email Reminder <onboarding@resend.dev>",
+            from: fromEmail,
             to: [reminder.email],
             subject: `Reminder: ${reminder.title}`,
             html: `
-              <div style="font-family: Inter, system-ui, sans-serif; max-width: 500px; margin: 0 auto; padding: 24px;">
-                <h2 style="color: #2563EB;">⏰ ${reminder.title}</h2>
-                <p style="color: #374151; line-height: 1.6;">${reminder.message || "This is your scheduled reminder."}</p>
-                <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 16px 0;" />
-                <p style="color: #6b7280; font-size: 14px;">
-                  Scheduled: ${new Date(reminder.scheduled_datetime).toLocaleString()}<br/>
-                  Priority: ${reminder.priority}
+              <div style="font-family: 'Segoe UI', system-ui, sans-serif; max-width: 520px; margin: 0 auto; padding: 32px; background: #ffffff; border-radius: 12px; border: 1px solid #e5e7eb;">
+                <div style="text-align: center; margin-bottom: 24px;">
+                  <span style="font-size: 36px;">⏰</span>
+                </div>
+                <h1 style="color: #111827; font-size: 22px; margin: 0 0 12px; text-align: center;">${reminder.title}</h1>
+                <p style="color: #374151; font-size: 16px; line-height: 1.6; margin: 0 0 20px; text-align: center;">
+                  ${reminder.message || "This is your scheduled reminder."}
                 </p>
+                <div style="background: #f3f4f6; border-radius: 8px; padding: 16px; margin: 20px 0;">
+                  <table style="width: 100%; font-size: 14px; color: #4b5563;">
+                    <tr><td style="padding: 4px 0; font-weight: 600;">Scheduled</td><td style="padding: 4px 0;">${scheduledStr}</td></tr>
+                    <tr><td style="padding: 4px 0; font-weight: 600;">Priority</td><td style="padding: 4px 0; text-transform: capitalize;">${reminder.priority}</td></tr>
+                    <tr><td style="padding: 4px 0; font-weight: 600;">Repeat</td><td style="padding: 4px 0; text-transform: capitalize;">${reminder.repeat_type}</td></tr>
+                  </table>
+                </div>
+                <p style="color: #9ca3af; font-size: 12px; text-align: center; margin-top: 24px;">Sent by Email Reminder App</p>
               </div>
             `,
           }),
@@ -65,7 +83,6 @@ Deno.serve(async (req) => {
         if (emailRes.ok) {
           await supabase.from("reminders").update({ status: "sent" }).eq("id", reminder.id);
 
-          // Handle repeat
           if (reminder.repeat_type !== "none") {
             const nextDate = new Date(reminder.scheduled_datetime);
             if (reminder.repeat_type === "daily") nextDate.setDate(nextDate.getDate() + 1);
