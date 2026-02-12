@@ -10,8 +10,16 @@ Deno.serve(async (req) => {
 
   try {
     const resendApiKey = Deno.env.get("RESEND_API_KEY");
+    const fromEmail = Deno.env.get("FROM_EMAIL");
+
     if (!resendApiKey) {
       return new Response(JSON.stringify({ error: "RESEND_API_KEY not configured" }), {
+        status: 500,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    if (!fromEmail) {
+      return new Response(JSON.stringify({ error: "FROM_EMAIL not configured. Please set FROM_EMAIL to a verified Resend sender address." }), {
         status: 500,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -26,14 +34,20 @@ Deno.serve(async (req) => {
         Authorization: `Bearer ${resendApiKey}`,
       },
       body: JSON.stringify({
-        from: "Email Reminder <onboarding@resend.dev>",
+        from: fromEmail,
         to: [email],
         subject: `[Test] Reminder: ${title || "Test"}`,
         html: `
-          <div style="font-family: Inter, system-ui, sans-serif; max-width: 500px; margin: 0 auto; padding: 24px;">
-            <p style="color: #6b7280; font-size: 12px; text-transform: uppercase; letter-spacing: 1px;">Test Email</p>
-            <h2 style="color: #2563EB;">⏰ ${title || "Test Reminder"}</h2>
-            <p style="color: #374151; line-height: 1.6;">${message || "This is a test email from Email Reminder."}</p>
+          <div style="font-family: 'Segoe UI', system-ui, sans-serif; max-width: 520px; margin: 0 auto; padding: 32px; background: #ffffff; border-radius: 12px; border: 1px solid #e5e7eb;">
+            <div style="text-align: center; margin-bottom: 24px;">
+              <span style="font-size: 36px;">🧪</span>
+            </div>
+            <p style="color: #6b7280; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; text-align: center; margin: 0 0 8px;">Test Email</p>
+            <h1 style="color: #111827; font-size: 22px; margin: 0 0 12px; text-align: center;">${title || "Test Reminder"}</h1>
+            <p style="color: #374151; font-size: 16px; line-height: 1.6; margin: 0; text-align: center;">
+              ${message || "This is a test email from Email Reminder."}
+            </p>
+            <p style="color: #9ca3af; font-size: 12px; text-align: center; margin-top: 24px;">Sent by Email Reminder App</p>
           </div>
         `,
       }),
@@ -45,7 +59,12 @@ Deno.serve(async (req) => {
       });
     } else {
       const errBody = await emailRes.text();
-      return new Response(JSON.stringify({ error: errBody }), {
+      let readableError = errBody;
+      try {
+        const parsed = JSON.parse(errBody);
+        readableError = parsed.message || parsed.error?.message || errBody;
+      } catch {}
+      return new Response(JSON.stringify({ error: readableError }), {
         status: 400,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });

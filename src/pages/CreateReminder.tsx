@@ -85,6 +85,10 @@ export default function CreateReminder() {
         body: { email, title, message },
       });
       if (res.error) throw res.error;
+      if (res.data?.error) {
+        toast({ title: "Email failed", description: res.data.error, variant: "destructive" });
+        return;
+      }
       toast({ title: "Test sent!", description: "Check your inbox." });
     } catch (err: any) {
       toast({ title: "Error", description: err.message || "Could not send test email.", variant: "destructive" });
