@@ -1,7 +1,9 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
+import { getGuestId } from "@/lib/guest";
+import Turnstile from "@/components/Turnstile";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -14,7 +16,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { format } from "date-fns";
-import { CalendarIcon, Clock, Bell, Send, List } from "lucide-react";
+import { CalendarIcon, Clock, Bell, Send } from "lucide-react";
 import AppHeader from "@/components/AppHeader";
 
 const TIMEZONES = [
@@ -44,10 +46,32 @@ export default function CreateReminder() {
   const [repeatType, setRepeatType] = useState("none");
   const [priority, setPriority] = useState("normal");
   const [loading, setLoading] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaSiteKey, setCaptchaSiteKey] = useState("");
+
+  const isGuest = !user;
+
+  // Fetch captcha site key for guests
+  useEffect(() => {
+    if (!isGuest) return;
+    supabase.functions.invoke("get-captcha-config").then(({ data }) => {
+      if (data?.siteKey) setCaptchaSiteKey(data.siteKey);
+    });
+  }, [isGuest]);
+
+  // Sync email when user logs in
+  useEffect(() => {
+    if (user?.email && !email) setEmail(user.email);
+  }, [user]);
 
   const handleSchedule = async () => {
     if (!title || !email || !date || !time) {
       toast({ title: "Missing fields", description: "Please fill in all required fields.", variant: "destructive" });
+      return;
+    }
+
+    if (isGuest && !captchaToken) {
+      toast({ title: "Captcha required", description: "Please complete the captcha verification.", variant: "destructive" });
       return;
     }
 
@@ -56,23 +80,33 @@ export default function CreateReminder() {
     const scheduledDate = new Date(date);
     scheduledDate.setHours(hours, minutes, 0, 0);
 
-    const { error } = await supabase.from("reminders").insert({
-      user_id: user?.id ?? null,
-      title,
-      message,
-      email,
-      scheduled_datetime: scheduledDate.toISOString(),
-      timezone,
-      repeat_type: repeatType,
-      priority,
-    } as any);
+    try {
+      const res = await supabase.functions.invoke("create-reminder", {
+        body: {
+          title,
+          message,
+          email,
+          scheduled_datetime: scheduledDate.toISOString(),
+          timezone,
+          repeat_type: repeatType,
+          priority,
+          guest_id: isGuest ? getGuestId() : undefined,
+          captcha_token: isGuest ? captchaToken : undefined,
+        },
+      });
 
-    setLoading(false);
-    if (error) {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
-    } else {
+      if (res.error) throw res.error;
+      if (res.data?.error) {
+        toast({ title: "Error", description: res.data.error, variant: "destructive" });
+        setLoading(false);
+        return;
+      }
+
       navigate("/success", { state: { title, scheduledDate: scheduledDate.toISOString() } });
+    } catch (err: any) {
+      toast({ title: "Error", description: err.message || "Could not create reminder.", variant: "destructive" });
     }
+    setLoading(false);
   };
 
   const handleTestEmail = async () => {
@@ -80,9 +114,13 @@ export default function CreateReminder() {
       toast({ title: "Missing email", description: "Please enter an email address.", variant: "destructive" });
       return;
     }
+    if (isGuest && !captchaToken) {
+      toast({ title: "Captcha required", description: "Please complete the captcha.", variant: "destructive" });
+      return;
+    }
     try {
       const res = await supabase.functions.invoke("send-test-email", {
-        body: { email, title, message },
+        body: { email, title, message, is_guest: isGuest, captcha_token: isGuest ? captchaToken : undefined },
       });
       if (res.error) throw res.error;
       if (res.data?.error) {
@@ -126,13 +164,13 @@ export default function CreateReminder() {
               <Input id="email" type="email" placeholder="recipient@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
             </div>
 
-            {/* Date & Time */}
-            <div className="grid grid-cols-2 gap-3">
+            {/* Date & Time — stacks vertically on mobile */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-2">
                 <Label>Date *</Label>
                 <Popover>
                   <PopoverTrigger asChild>
-                    <Button variant="outline" className={cn("w-full justify-start text-left font-normal", !date && "text-muted-foreground")}>
+                    <Button variant="outline" className={cn("w-full justify-start text-left font-normal h-12", !date && "text-muted-foreground")}>
                       <CalendarIcon className="mr-2 h-4 w-4" />
                       {date ? format(date, "PPP") : "Pick date"}
                     </Button>
@@ -145,8 +183,8 @@ export default function CreateReminder() {
               <div className="space-y-2">
                 <Label htmlFor="time">Time *</Label>
                 <div className="relative">
-                  <Clock className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-                  <Input id="time" type="time" className="pl-9" value={time} onChange={(e) => setTime(e.target.value)} />
+                  <Clock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                  <Input id="time" type="time" className="pl-9 pr-4 h-12" value={time} onChange={(e) => setTime(e.target.value)} />
                 </div>
               </div>
             </div>
@@ -187,6 +225,14 @@ export default function CreateReminder() {
                 <ToggleGroupItem value="high" className="data-[state=on]:bg-destructive data-[state=on]:text-destructive-foreground">High</ToggleGroupItem>
               </ToggleGroup>
             </div>
+
+            {/* Captcha for guests */}
+            {isGuest && captchaSiteKey && (
+              <div className="space-y-2">
+                <Label>Verify you're human</Label>
+                <Turnstile siteKey={captchaSiteKey} onVerify={setCaptchaToken} onExpire={() => setCaptchaToken(null)} />
+              </div>
+            )}
 
             {/* Actions */}
             <div className="flex gap-3 pt-2">

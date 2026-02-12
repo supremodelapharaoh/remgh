@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
+import { getGuestId } from "@/lib/guest";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
@@ -9,8 +10,9 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useToast } from "@/hooks/use-toast";
+import { cn } from "@/lib/utils";
 import { format } from "date-fns";
-import { Plus, Search, MoreVertical, Calendar, Pencil, Trash2, Copy } from "lucide-react";
+import { Plus, Search, MoreVertical, Calendar, Trash2, Copy } from "lucide-react";
 import AppHeader from "@/components/AppHeader";
 
 interface Reminder {
@@ -41,25 +43,56 @@ export default function Reminders() {
   const [filter, setFilter] = useState("all");
   const [loading, setLoading] = useState(true);
 
-  const fetchReminders = async () => {
-    const { data, error } = await supabase
-      .from("reminders")
-      .select("*")
-      .order("scheduled_datetime", { ascending: true });
+  const isGuest = !user;
 
-    if (error) {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
+  const fetchReminders = async () => {
+    if (isGuest) {
+      // Fetch via edge function for guests
+      const guestId = getGuestId();
+      const { data, error } = await supabase.functions.invoke("get-guest-reminders", {
+        body: null,
+        method: "GET",
+      } as any);
+
+      // Use fetch directly since invoke doesn't support query params well
+      try {
+        const url = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/get-guest-reminders?guest_id=${encodeURIComponent(guestId)}`;
+        const res = await fetch(url, {
+          headers: { "apikey": import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY },
+        });
+        const json = await res.json();
+        if (json.error) {
+          toast({ title: "Error", description: json.error, variant: "destructive" });
+        } else {
+          setReminders(json.reminders ?? []);
+        }
+      } catch (err: any) {
+        toast({ title: "Error", description: err.message, variant: "destructive" });
+      }
     } else {
-      setReminders(data ?? []);
+      const { data, error } = await supabase
+        .from("reminders")
+        .select("*")
+        .order("scheduled_datetime", { ascending: true });
+
+      if (error) {
+        toast({ title: "Error", description: error.message, variant: "destructive" });
+      } else {
+        setReminders(data ?? []);
+      }
     }
     setLoading(false);
   };
 
   useEffect(() => {
     fetchReminders();
-  }, []);
+  }, [user]);
 
   const handleDelete = async (id: string) => {
+    if (isGuest) {
+      toast({ title: "Sign up required", description: "Sign up to manage your reminders.", variant: "destructive" });
+      return;
+    }
     const { error } = await supabase.from("reminders").delete().eq("id", id);
     if (error) {
       toast({ title: "Error", description: error.message, variant: "destructive" });
@@ -70,6 +103,10 @@ export default function Reminders() {
   };
 
   const handleDuplicate = async (reminder: Reminder) => {
+    if (isGuest) {
+      toast({ title: "Sign up required", description: "Sign up to duplicate reminders.", variant: "destructive" });
+      return;
+    }
     const { error } = await supabase.from("reminders").insert({
       user_id: user!.id,
       title: reminder.title + " (copy)",
@@ -174,8 +211,4 @@ export default function Reminders() {
       </main>
     </div>
   );
-}
-
-function cn(...classes: (string | undefined | false)[]) {
-  return classes.filter(Boolean).join(" ");
 }

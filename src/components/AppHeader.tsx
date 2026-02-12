@@ -1,12 +1,14 @@
 import { useNavigate, useLocation } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth";
-import { Bell, List, Plus, LogOut } from "lucide-react";
+import { useIsAdmin } from "@/lib/useAdmin";
+import { Bell, List, Plus, LogOut, LogIn, Settings } from "lucide-react";
 
 export default function AppHeader() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { signOut } = useAuth();
+  const { user, signOut } = useAuth();
+  const { isAdmin } = useIsAdmin();
 
   return (
     <header className="border-b bg-card">
@@ -30,9 +32,20 @@ export default function AppHeader() {
           >
             <List className="mr-1 h-4 w-4" /> List
           </Button>
-          <Button variant="ghost" size="icon" onClick={signOut}>
-            <LogOut className="h-4 w-4" />
-          </Button>
+          {isAdmin && (
+            <Button variant="ghost" size="sm" onClick={() => navigate("/admin")}>
+              <Settings className="mr-1 h-4 w-4" /> Admin
+            </Button>
+          )}
+          {user ? (
+            <Button variant="ghost" size="icon" onClick={signOut}>
+              <LogOut className="h-4 w-4" />
+            </Button>
+          ) : (
+            <Button variant="ghost" size="icon" onClick={() => navigate("/auth")}>
+              <LogIn className="h-4 w-4" />
+            </Button>
+          )}
         </nav>
       </div>
     </header>
