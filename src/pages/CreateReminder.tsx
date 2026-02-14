@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { getGuestId } from "@/lib/guest";
 import Turnstile from "@/components/Turnstile";
+import EmailTagInput from "@/components/EmailTagInput";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -39,7 +40,7 @@ export default function CreateReminder() {
 
   const [title, setTitle] = useState("");
   const [message, setMessage] = useState("");
-  const [email, setEmail] = useState(user?.email ?? "");
+  const [emails, setEmails] = useState<string[]>(user?.email ? [user.email] : []);
   const [date, setDate] = useState<Date>();
   const [time, setTime] = useState("09:00");
   const [timezone, setTimezone] = useState("Africa/Accra");
@@ -51,7 +52,6 @@ export default function CreateReminder() {
 
   const isGuest = !user;
 
-  // Fetch captcha site key for guests
   useEffect(() => {
     if (!isGuest) return;
     supabase.functions.invoke("get-captcha-config").then(({ data }) => {
@@ -59,13 +59,12 @@ export default function CreateReminder() {
     });
   }, [isGuest]);
 
-  // Sync email when user logs in
   useEffect(() => {
-    if (user?.email && !email) setEmail(user.email);
+    if (user?.email && emails.length === 0) setEmails([user.email]);
   }, [user]);
 
   const handleSchedule = async () => {
-    if (!title || !email || !date || !time) {
+    if (!title || emails.length === 0 || !date || !time) {
       toast({ title: "Missing fields", description: "Please fill in all required fields.", variant: "destructive" });
       return;
     }
@@ -85,7 +84,7 @@ export default function CreateReminder() {
         body: {
           title,
           message,
-          email,
+          emails,
           scheduled_datetime: scheduledDate.toISOString(),
           timezone,
           repeat_type: repeatType,
@@ -110,8 +109,8 @@ export default function CreateReminder() {
   };
 
   const handleTestEmail = async () => {
-    if (!email) {
-      toast({ title: "Missing email", description: "Please enter an email address.", variant: "destructive" });
+    if (emails.length === 0) {
+      toast({ title: "Missing email", description: "Please add at least one email address.", variant: "destructive" });
       return;
     }
     if (isGuest && !captchaToken) {
@@ -120,14 +119,19 @@ export default function CreateReminder() {
     }
     try {
       const res = await supabase.functions.invoke("send-test-email", {
-        body: { email, title, message, is_guest: isGuest, captcha_token: isGuest ? captchaToken : undefined },
+        body: { emails, title, message, is_guest: isGuest, captcha_token: isGuest ? captchaToken : undefined },
       });
       if (res.error) throw res.error;
       if (res.data?.error) {
         toast({ title: "Email failed", description: res.data.error, variant: "destructive" });
         return;
       }
-      toast({ title: "Test sent!", description: "Check your inbox." });
+      const failedCount = res.data?.results?.filter((r: any) => r.status === "failed").length ?? 0;
+      if (failedCount > 0) {
+        toast({ title: "Partial success", description: `${failedCount} email(s) failed to send.`, variant: "destructive" });
+      } else {
+        toast({ title: "Test sent!", description: `Sent to ${emails.length} recipient(s). Check inbox.` });
+      }
     } catch (err: any) {
       toast({ title: "Error", description: err.message || "Could not send test email.", variant: "destructive" });
     }
@@ -158,13 +162,13 @@ export default function CreateReminder() {
               <Textarea id="message" placeholder="Write your reminder message..." value={message} onChange={(e) => setMessage(e.target.value)} rows={3} />
             </div>
 
-            {/* Email */}
+            {/* Recipients */}
             <div className="space-y-2">
-              <Label htmlFor="email">Send to Email *</Label>
-              <Input id="email" type="email" placeholder="recipient@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
+              <Label>Recipients *</Label>
+              <EmailTagInput emails={emails} onChange={setEmails} placeholder="recipient@example.com" />
             </div>
 
-            {/* Date & Time — stacks vertically on mobile */}
+            {/* Date & Time */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-2">
                 <Label>Date *</Label>

@@ -191,6 +191,19 @@ Deno.serve(async (req) => {
         return json({ logs: data ?? [] });
       }
 
+      // ── Get recipients for a reminder ──
+      case "get_recipients": {
+        const { reminder_id } = params;
+        if (!reminder_id) throw new Error("reminder_id required");
+        const { data, error } = await adminClient
+          .from("reminder_recipients")
+          .select("*")
+          .eq("reminder_id", reminder_id)
+          .order("created_at", { ascending: true });
+        if (error) throw error;
+        return json({ recipients: data ?? [] });
+      }
+
       default:
         return json({ error: `Unknown action: ${action}` }, 400);
     }
