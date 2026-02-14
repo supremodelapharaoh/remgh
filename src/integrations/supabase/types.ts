@@ -86,6 +86,50 @@ export type Database = {
         }
         Relationships: []
       }
+      reminder_recipients: {
+        Row: {
+          attempt_count: number
+          created_at: string
+          email: string
+          error_message: string | null
+          id: string
+          provider_message_id: string | null
+          reminder_id: string
+          sent_at: string | null
+          status: string
+        }
+        Insert: {
+          attempt_count?: number
+          created_at?: string
+          email: string
+          error_message?: string | null
+          id?: string
+          provider_message_id?: string | null
+          reminder_id: string
+          sent_at?: string | null
+          status?: string
+        }
+        Update: {
+          attempt_count?: number
+          created_at?: string
+          email?: string
+          error_message?: string | null
+          id?: string
+          provider_message_id?: string | null
+          reminder_id?: string
+          sent_at?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reminder_recipients_reminder_id_fkey"
+            columns: ["reminder_id"]
+            isOneToOne: false
+            referencedRelation: "reminders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       reminders: {
         Row: {
           created_at: string
@@ -94,6 +138,7 @@ export type Database = {
           id: string
           is_guest: boolean
           message: string
+          overall_status: string
           priority: string
           repeat_type: string
           scheduled_datetime: string
@@ -110,6 +155,7 @@ export type Database = {
           id?: string
           is_guest?: boolean
           message?: string
+          overall_status?: string
           priority?: string
           repeat_type?: string
           scheduled_datetime: string
@@ -126,6 +172,7 @@ export type Database = {
           id?: string
           is_guest?: boolean
           message?: string
+          overall_status?: string
           priority?: string
           repeat_type?: string
           scheduled_datetime?: string

@@ -16,13 +16,32 @@ Deno.serve(async (req) => {
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
     const body = await req.json();
-    const { title, message, email, scheduled_datetime, timezone, repeat_type, priority, guest_id, captcha_token } = body;
+    const { title, message, emails, email, scheduled_datetime, timezone, repeat_type, priority, guest_id, captcha_token } = body;
 
-    if (!title || !email || !scheduled_datetime) {
-      return new Response(JSON.stringify({ error: "Missing required fields: title, email, scheduled_datetime" }), {
+    // Support both single email (backward compat) and multiple emails
+    const recipientEmails: string[] = [];
+    if (emails && Array.isArray(emails) && emails.length > 0) {
+      recipientEmails.push(...emails);
+    } else if (email) {
+      recipientEmails.push(email);
+    }
+
+    if (!title || recipientEmails.length === 0 || !scheduled_datetime) {
+      return new Response(JSON.stringify({ error: "Missing required fields: title, email(s), scheduled_datetime" }), {
         status: 400,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
+    }
+
+    // Validate all emails
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    for (const e of recipientEmails) {
+      if (!emailRegex.test(e.trim())) {
+        return new Response(JSON.stringify({ error: `Invalid email: ${e}` }), {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
     }
 
     // Check auth
@@ -98,21 +117,32 @@ Deno.serve(async (req) => {
       }
     }
 
-    // Insert reminder
+    // Insert reminder (use first email for backward compat)
     const { data, error } = await supabase.from("reminders").insert({
       user_id: userId,
       guest_id: isGuest ? guest_id : null,
       is_guest: isGuest,
       title,
       message: message || "",
-      email,
+      email: recipientEmails[0],
       scheduled_datetime,
       timezone: timezone || "Africa/Accra",
       repeat_type: repeat_type || "none",
       priority: priority || "normal",
+      overall_status: "scheduled",
     }).select().single();
 
     if (error) throw error;
+
+    // Insert recipient rows
+    const recipientRows = recipientEmails.map((e) => ({
+      reminder_id: data.id,
+      email: e.trim(),
+      status: "pending",
+    }));
+
+    const { error: recErr } = await supabase.from("reminder_recipients").insert(recipientRows);
+    if (recErr) throw recErr;
 
     return new Response(JSON.stringify({ success: true, reminder: data }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
