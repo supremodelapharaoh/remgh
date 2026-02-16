@@ -179,14 +179,13 @@ Deno.serve(async (req) => {
         return json({ logs: data ?? [] });
       }
 
-      // ── Get delivery logs (reminders with sent/failed status) ──
+      // ── Get delivery logs (from delivery_logs table) ──
       case "get_delivery_logs": {
-        const limit = params.limit ?? 100;
+        const limit = params.limit ?? 200;
         const { data } = await adminClient
-          .from("reminders")
-          .select("id, title, email, status, scheduled_datetime, created_at, is_guest")
-          .in("status", ["sent", "failed"])
-          .order("scheduled_datetime", { ascending: false })
+          .from("delivery_logs")
+          .select("*")
+          .order("created_at", { ascending: false })
           .limit(limit);
         return json({ logs: data ?? [] });
       }

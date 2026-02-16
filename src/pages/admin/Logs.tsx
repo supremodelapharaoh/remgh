@@ -5,10 +5,30 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
 
-type AuditLog = { id: string; action: string; target_type: string | null; target_id: string | null; details: any; created_at: string; user_id: string | null };
-type DeliveryLog = { id: string; title: string; email: string; status: string; scheduled_datetime: string; created_at: string; is_guest: boolean };
+type DeliveryLog = {
+  id: string;
+  reminder_id: string | null;
+  owner_id: string | null;
+  guest_id: string | null;
+  recipient_email: string;
+  status: string;
+  provider_message_id: string | null;
+  error_message: string | null;
+  created_at: string;
+};
+
+type AuditLog = {
+  id: string;
+  action: string;
+  target_type: string | null;
+  target_id: string | null;
+  details: any;
+  created_at: string;
+  user_id: string | null;
+};
 
 function downloadCSV(rows: Record<string, any>[], filename: string) {
   if (!rows.length) return;
@@ -24,9 +44,11 @@ function downloadCSV(rows: Record<string, any>[], filename: string) {
 }
 
 export default function Logs() {
+  const { toast } = useToast();
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [deliveryLogs, setDeliveryLogs] = useState<DeliveryLog[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     Promise.all([
@@ -35,6 +57,10 @@ export default function Logs() {
     ]).then(([a, d]) => {
       setAuditLogs(a.logs);
       setDeliveryLogs(d.logs);
+    }).catch((err) => {
+      const msg = err?.message || String(err);
+      setError(msg);
+      toast({ title: "Failed to load logs", description: msg, variant: "destructive" });
     }).finally(() => setLoading(false));
   }, []);
 
@@ -42,6 +68,15 @@ export default function Logs() {
     return (
       <div className="flex items-center justify-center py-20">
         <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="rounded-md border border-destructive bg-destructive/10 p-6 text-center">
+        <p className="text-destructive font-medium">Error loading logs</p>
+        <p className="text-sm text-muted-foreground mt-1">{error}</p>
       </div>
     );
   }
@@ -55,8 +90,8 @@ export default function Logs() {
 
       <Tabs defaultValue="delivery">
         <TabsList className="mb-4">
-          <TabsTrigger value="delivery">Delivery Logs</TabsTrigger>
-          <TabsTrigger value="audit">Audit Logs</TabsTrigger>
+          <TabsTrigger value="delivery">Delivery Logs ({deliveryLogs.length})</TabsTrigger>
+          <TabsTrigger value="audit">Audit Logs ({auditLogs.length})</TabsTrigger>
         </TabsList>
 
         <TabsContent value="delivery">
@@ -69,23 +104,23 @@ export default function Logs() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Title</TableHead>
-                  <TableHead>Email</TableHead>
+                  <TableHead>Recipient</TableHead>
                   <TableHead>Status</TableHead>
-                  <TableHead>Scheduled</TableHead>
-                  <TableHead>Type</TableHead>
+                  <TableHead>Error</TableHead>
+                  <TableHead>Provider ID</TableHead>
+                  <TableHead>Date</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {deliveryLogs.length === 0 ? (
-                  <TableRow><TableCell colSpan={5} className="text-center text-muted-foreground py-8">No delivery logs yet.</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={5} className="text-center text-muted-foreground py-8">No delivery logs yet. Logs appear after emails are sent.</TableCell></TableRow>
                 ) : deliveryLogs.map((l) => (
                   <TableRow key={l.id}>
-                    <TableCell className="font-medium">{l.title}</TableCell>
-                    <TableCell>{l.email}</TableCell>
+                    <TableCell className="font-medium">{l.recipient_email}</TableCell>
                     <TableCell><Badge variant={l.status === "sent" ? "default" : "destructive"}>{l.status}</Badge></TableCell>
-                    <TableCell className="text-sm">{format(new Date(l.scheduled_datetime), "MMM d, yyyy HH:mm")}</TableCell>
-                    <TableCell>{l.is_guest ? "Guest" : "User"}</TableCell>
+                    <TableCell className="text-xs max-w-[200px] truncate">{l.error_message || "—"}</TableCell>
+                    <TableCell className="text-xs font-mono">{l.provider_message_id?.slice(0, 12) || "—"}</TableCell>
+                    <TableCell className="text-sm">{format(new Date(l.created_at), "MMM d, yyyy HH:mm")}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>

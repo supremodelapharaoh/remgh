@@ -108,6 +108,15 @@ Deno.serve(async (req) => {
                   attempt_count: (recipient.attempt_count || 0) + 1,
                 }).eq("id", recipient.id);
               }
+              // Delivery log
+              await supabase.from("delivery_logs").insert({
+                reminder_id: reminder.id,
+                owner_id: reminder.user_id,
+                guest_id: reminder.guest_id,
+                recipient_email: recipient.email,
+                status: "sent",
+                provider_message_id: resData.id || null,
+              });
             } else {
               const errBody = await emailRes.text();
               failedCount++;
@@ -118,6 +127,14 @@ Deno.serve(async (req) => {
                   attempt_count: (recipient.attempt_count || 0) + 1,
                 }).eq("id", recipient.id);
               }
+              await supabase.from("delivery_logs").insert({
+                reminder_id: reminder.id,
+                owner_id: reminder.user_id,
+                guest_id: reminder.guest_id,
+                recipient_email: recipient.email,
+                status: "failed",
+                error_message: errBody.slice(0, 500),
+              });
             }
           } catch (e) {
             failedCount++;
@@ -128,6 +145,14 @@ Deno.serve(async (req) => {
                 attempt_count: (recipient.attempt_count || 0) + 1,
               }).eq("id", recipient.id);
             }
+            await supabase.from("delivery_logs").insert({
+              reminder_id: reminder.id,
+              owner_id: reminder.user_id,
+              guest_id: reminder.guest_id,
+              recipient_email: recipient.email,
+              status: "failed",
+              error_message: String(e).slice(0, 500),
+            });
           }
         }
 
