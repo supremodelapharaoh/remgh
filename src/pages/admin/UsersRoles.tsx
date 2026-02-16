@@ -27,7 +27,7 @@ export default function UsersRoles() {
       const data = await adminAction<{ users: UserRow[] }>("list_users");
       setUsers(data.users);
     } catch (err: any) {
-      const msg = err?.message || String(err);
+      const msg = err instanceof Error ? err.message : String(err);
       toast({ title: "Failed to load users", description: msg, variant: "destructive" });
     }
     setLoading(false);
