@@ -1,3 +1,5 @@
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -96,8 +98,21 @@ Deno.serve(async (req) => {
         }),
       });
 
+      // Log delivery
+      const supabaseUrl = Deno.env.get("SUPABASE_URL");
+      const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+
       if (emailRes.ok) {
+        const resData = await emailRes.json();
         results.push({ email: recipientEmail, status: "sent" });
+        if (supabaseUrl && serviceKey) {
+          const db = createClient(supabaseUrl, serviceKey);
+          await db.from("delivery_logs").insert({
+            recipient_email: recipientEmail,
+            status: "sent",
+            provider_message_id: resData.id || null,
+          });
+        }
       } else {
         const errBody = await emailRes.text();
         let readableError = errBody;
@@ -106,6 +121,14 @@ Deno.serve(async (req) => {
           readableError = parsed.message || parsed.error?.message || errBody;
         } catch {}
         results.push({ email: recipientEmail, status: "failed", error: readableError });
+        if (supabaseUrl && serviceKey) {
+          const db = createClient(supabaseUrl, serviceKey);
+          await db.from("delivery_logs").insert({
+            recipient_email: recipientEmail,
+            status: "failed",
+            error_message: readableError.slice(0, 500),
+          });
+        }
       }
     }
 

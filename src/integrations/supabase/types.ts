@@ -62,6 +62,50 @@ export type Database = {
         }
         Relationships: []
       }
+      delivery_logs: {
+        Row: {
+          created_at: string
+          error_message: string | null
+          guest_id: string | null
+          id: string
+          owner_id: string | null
+          provider_message_id: string | null
+          recipient_email: string
+          reminder_id: string | null
+          status: string
+        }
+        Insert: {
+          created_at?: string
+          error_message?: string | null
+          guest_id?: string | null
+          id?: string
+          owner_id?: string | null
+          provider_message_id?: string | null
+          recipient_email: string
+          reminder_id?: string | null
+          status: string
+        }
+        Update: {
+          created_at?: string
+          error_message?: string | null
+          guest_id?: string | null
+          id?: string
+          owner_id?: string | null
+          provider_message_id?: string | null
+          recipient_email?: string
+          reminder_id?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "delivery_logs_reminder_id_fkey"
+            columns: ["reminder_id"]
+            isOneToOne: false
+            referencedRelation: "reminders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           created_at: string

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { LayoutDashboard, Send, AlertTriangle, Clock, Users, TrendingUp } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { adminAction } from "@/lib/useAdminAction";
+import { useToast } from "@/hooks/use-toast";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from "recharts";
 
 interface Stats {
@@ -15,12 +16,19 @@ interface Stats {
 }
 
 export default function Dashboard() {
+  const { toast } = useToast();
   const [stats, setStats] = useState<Stats | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     adminAction<Stats>("dashboard_stats")
       .then(setStats)
+      .catch((err) => {
+        const msg = err?.message || String(err);
+        setError(msg);
+        toast({ title: "Dashboard error", description: msg, variant: "destructive" });
+      })
       .finally(() => setLoading(false));
   }, []);
 
@@ -32,7 +40,14 @@ export default function Dashboard() {
     );
   }
 
-  if (!stats) return <p className="text-muted-foreground">Failed to load dashboard.</p>;
+  if (error || !stats) {
+    return (
+      <div className="rounded-md border border-destructive bg-destructive/10 p-6 text-center">
+        <p className="text-destructive font-medium">Failed to load dashboard</p>
+        <p className="text-sm text-muted-foreground mt-1">{error || "Unknown error"}</p>
+      </div>
+    );
+  }
 
   const kpis = [
     { label: "Total Reminders", value: stats.total, icon: LayoutDashboard, color: "text-primary" },
