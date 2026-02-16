@@ -25,7 +25,7 @@ export default function Dashboard() {
     adminAction<Stats>("dashboard_stats")
       .then(setStats)
       .catch((err) => {
-        const msg = err?.message || String(err);
+        const msg = err instanceof Error ? err.message : String(err);
         setError(msg);
         toast({ title: "Dashboard error", description: msg, variant: "destructive" });
       })

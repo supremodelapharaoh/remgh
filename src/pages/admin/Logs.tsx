@@ -58,7 +58,7 @@ export default function Logs() {
       setAuditLogs(a.logs);
       setDeliveryLogs(d.logs);
     }).catch((err) => {
-      const msg = err?.message || String(err);
+      const msg = err instanceof Error ? err.message : String(err);
       setError(msg);
       toast({ title: "Failed to load logs", description: msg, variant: "destructive" });
     }).finally(() => setLoading(false));
