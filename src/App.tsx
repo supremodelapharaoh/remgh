@@ -18,6 +18,7 @@ import Templates from "./pages/admin/Templates";
 import Logs from "./pages/admin/Logs";
 import GuestControls from "./pages/admin/GuestControls";
 import Diagnostics from "./pages/admin/Diagnostics";
+import Integrations from "./pages/admin/Integrations";
 
 const queryClient = new QueryClient();
 
@@ -41,6 +42,7 @@ const App = () => (
               <Route path="templates" element={<Templates />} />
               <Route path="logs" element={<Logs />} />
               <Route path="guests" element={<GuestControls />} />
+              <Route path="integrations" element={<Integrations />} />
               <Route path="diagnostics" element={<Diagnostics />} />
             </Route>
             <Route path="*" element={<NotFound />} />

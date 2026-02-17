@@ -198,6 +198,34 @@ Deno.serve(async (req) => {
         return json({ recipients: data ?? [] });
       }
 
+      // ── List integration secrets (names + status only, never values) ──
+      case "list_secrets": {
+        const { data } = await adminClient
+          .from("integration_secrets")
+          .select("name, updated_at");
+        return json({ secrets: data ?? [] });
+      }
+
+      // ── Upsert integration secret ──
+      case "upsert_secret": {
+        const { name, value } = params;
+        if (!name || !value) throw new Error("name and value required");
+        const { error } = await adminClient
+          .from("integration_secrets")
+          .upsert(
+            { name, value, updated_at: new Date().toISOString(), updated_by: user.id },
+            { onConflict: "name" }
+          );
+        if (error) throw error;
+        await adminClient.from("audit_logs").insert({
+          actor_user_id: user.id,
+          action: "upsert_secret",
+          target: name,
+          metadata: { note: "Secret value updated" },
+        });
+        return json({ success: true });
+      }
+
       default:
         return json({ error: `Unknown action: ${action}` }, 400);
     }
