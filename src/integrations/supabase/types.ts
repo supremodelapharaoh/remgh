@@ -16,95 +16,126 @@ export type Database = {
     Tables: {
       app_settings: {
         Row: {
-          key: string
+          default_channel: string
+          guest_daily_reminder_limit: number
+          guest_sms_daily_limit: number
+          id: number
+          max_recipients_per_reminder: number
+          sms_enabled: boolean
+          sms_sender_id: string
           updated_at: string
-          value: Json
+          updated_by: string | null
+          user_sms_daily_limit: number
         }
         Insert: {
-          key: string
+          default_channel?: string
+          guest_daily_reminder_limit?: number
+          guest_sms_daily_limit?: number
+          id?: number
+          max_recipients_per_reminder?: number
+          sms_enabled?: boolean
+          sms_sender_id?: string
           updated_at?: string
-          value?: Json
+          updated_by?: string | null
+          user_sms_daily_limit?: number
         }
         Update: {
-          key?: string
+          default_channel?: string
+          guest_daily_reminder_limit?: number
+          guest_sms_daily_limit?: number
+          id?: number
+          max_recipients_per_reminder?: number
+          sms_enabled?: boolean
+          sms_sender_id?: string
           updated_at?: string
-          value?: Json
+          updated_by?: string | null
+          user_sms_daily_limit?: number
         }
         Relationships: []
       }
       audit_logs: {
         Row: {
           action: string
+          actor_user_id: string | null
           created_at: string
-          details: Json | null
           id: string
-          target_id: string | null
-          target_type: string | null
-          user_id: string | null
+          metadata: Json | null
+          target: string | null
         }
         Insert: {
           action: string
+          actor_user_id?: string | null
           created_at?: string
-          details?: Json | null
           id?: string
-          target_id?: string | null
-          target_type?: string | null
-          user_id?: string | null
+          metadata?: Json | null
+          target?: string | null
         }
         Update: {
           action?: string
+          actor_user_id?: string | null
           created_at?: string
-          details?: Json | null
           id?: string
-          target_id?: string | null
-          target_type?: string | null
-          user_id?: string | null
+          metadata?: Json | null
+          target?: string | null
         }
         Relationships: []
       }
       delivery_logs: {
         Row: {
+          channel: string
           created_at: string
           error_message: string | null
-          guest_id: string | null
           id: string
-          owner_id: string | null
-          provider_message_id: string | null
-          recipient_email: string
+          provider_response: string | null
+          recipient: string
           reminder_id: string | null
           status: string
         }
         Insert: {
+          channel: string
           created_at?: string
           error_message?: string | null
-          guest_id?: string | null
           id?: string
-          owner_id?: string | null
-          provider_message_id?: string | null
-          recipient_email: string
+          provider_response?: string | null
+          recipient: string
           reminder_id?: string | null
           status: string
         }
         Update: {
+          channel?: string
           created_at?: string
           error_message?: string | null
-          guest_id?: string | null
           id?: string
-          owner_id?: string | null
-          provider_message_id?: string | null
-          recipient_email?: string
+          provider_response?: string | null
+          recipient?: string
           reminder_id?: string | null
           status?: string
         }
-        Relationships: [
-          {
-            foreignKeyName: "delivery_logs_reminder_id_fkey"
-            columns: ["reminder_id"]
-            isOneToOne: false
-            referencedRelation: "reminders"
-            referencedColumns: ["id"]
-          },
-        ]
+        Relationships: []
+      }
+      integration_secrets: {
+        Row: {
+          id: string
+          name: string
+          updated_at: string
+          updated_by: string | null
+          value: string
+        }
+        Insert: {
+          id?: string
+          name: string
+          updated_at?: string
+          updated_by?: string | null
+          value: string
+        }
+        Update: {
+          id?: string
+          name?: string
+          updated_at?: string
+          updated_by?: string | null
+          value?: string
+        }
+        Relationships: []
       }
       profiles: {
         Row: {
