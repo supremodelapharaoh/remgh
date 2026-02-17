@@ -51,7 +51,6 @@ Deno.serve(async (req) => {
         const guestCount = reminders?.filter(r => r.is_guest).length ?? 0;
         const successRate = total > 0 ? Math.round((sent / total) * 100) : 0;
 
-        // Recent 7 days activity
         const now = new Date();
         const daily: Record<string, number> = {};
         for (let i = 6; i >= 0; i--) {
@@ -104,11 +103,10 @@ Deno.serve(async (req) => {
 
         // Audit log
         await adminClient.from("audit_logs").insert({
-          user_id: user.id,
+          actor_user_id: user.id,
           action: "set_role",
-          target_type: "user",
-          target_id: user_id,
-          details: { role },
+          target: user_id,
+          metadata: { role },
         });
         return json({ success: true });
       }
@@ -119,10 +117,9 @@ Deno.serve(async (req) => {
         if (!uid) throw new Error("user_id required");
         await adminClient.from("user_roles").delete().eq("user_id", uid);
         await adminClient.from("audit_logs").insert({
-          user_id: user.id,
+          actor_user_id: user.id,
           action: "remove_role",
-          target_type: "user",
-          target_id: uid,
+          target: uid,
         });
         return json({ success: true });
       }
@@ -134,38 +131,36 @@ Deno.serve(async (req) => {
         const { error } = await adminClient.from("reminders").delete().in("id", ids);
         if (error) throw error;
         await adminClient.from("audit_logs").insert({
-          user_id: user.id,
+          actor_user_id: user.id,
           action: "bulk_delete_reminders",
-          target_type: "reminder",
-          details: { count: ids.length },
+          target: "reminders",
+          metadata: { count: ids.length },
         });
         return json({ success: true, deleted: ids.length });
       }
 
       // ── Update app setting ──
       case "update_setting": {
-        const { key, value } = params;
-        if (!key) throw new Error("key required");
+        const updates = params;
+        if (!updates || Object.keys(updates).length === 0) throw new Error("settings required");
         const { error } = await adminClient
           .from("app_settings")
-          .upsert({ key, value: JSON.parse(JSON.stringify(value)), updated_at: new Date().toISOString() });
+          .update({ ...updates, updated_at: new Date().toISOString(), updated_by: user.id })
+          .eq("id", 1);
         if (error) throw error;
         await adminClient.from("audit_logs").insert({
-          user_id: user.id,
+          actor_user_id: user.id,
           action: "update_setting",
-          target_type: "setting",
-          target_id: key,
-          details: { value },
+          target: "app_settings",
+          metadata: updates,
         });
         return json({ success: true });
       }
 
-      // ── Get app settings ──
+      // ── Get app settings (single row) ──
       case "get_settings": {
-        const { data } = await adminClient.from("app_settings").select("*");
-        const settings: Record<string, any> = {};
-        data?.forEach(s => { settings[s.key] = s.value; });
-        return json({ settings });
+        const { data } = await adminClient.from("app_settings").select("*").eq("id", 1).single();
+        return json({ settings: data });
       }
 
       // ── Get audit logs ──
@@ -179,7 +174,7 @@ Deno.serve(async (req) => {
         return json({ logs: data ?? [] });
       }
 
-      // ── Get delivery logs (from delivery_logs table) ──
+      // ── Get delivery logs ──
       case "get_delivery_logs": {
         const limit = params.limit ?? 200;
         const { data } = await adminClient
