@@ -17,6 +17,7 @@ import EmailSettings from "./pages/admin/EmailSettings";
 import Templates from "./pages/admin/Templates";
 import Logs from "./pages/admin/Logs";
 import GuestControls from "./pages/admin/GuestControls";
+import Diagnostics from "./pages/admin/Diagnostics";
 
 const queryClient = new QueryClient();
 
@@ -40,6 +41,7 @@ const App = () => (
               <Route path="templates" element={<Templates />} />
               <Route path="logs" element={<Logs />} />
               <Route path="guests" element={<GuestControls />} />
+              <Route path="diagnostics" element={<Diagnostics />} />
             </Route>
             <Route path="*" element={<NotFound />} />
           </Routes>
