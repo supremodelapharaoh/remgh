@@ -22,8 +22,18 @@ export async function adminAction<T = any>(action: string, params: Record<string
   });
 
   if (!response.ok) {
-    const body = await response.json().catch(() => ({}));
-    throw new Error(body?.error || body?.details || `Request failed with status ${response.status}`);
+    const text = await response.text().catch(() => "");
+    console.error(`admin-actions [${response.status}]:`, text);
+    // Try to parse as JSON for structured error, fall back to raw text
+    try {
+      const body = JSON.parse(text);
+      throw new Error(body?.error || body?.details || text || `Request failed (${response.status})`);
+    } catch (e) {
+      if (e instanceof SyntaxError) {
+        throw new Error(text || `Request failed with status ${response.status}`);
+      }
+      throw e;
+    }
   }
 
   const data = await response.json();
