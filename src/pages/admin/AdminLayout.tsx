@@ -8,7 +8,7 @@ import {
 } from "@/components/ui/sidebar";
 import { NavLink } from "@/components/NavLink";
 import {
-  LayoutDashboard, Bell, Users, Mail, FileText, ScrollText, Shield, ArrowLeft,
+  LayoutDashboard, Bell, Users, Mail, FileText, ScrollText, Shield, ArrowLeft, Plug,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -19,6 +19,7 @@ const adminItems = [
   { title: "Email Settings", url: "/admin/email", icon: Mail },
   { title: "Templates", url: "/admin/templates", icon: FileText },
   { title: "Logs", url: "/admin/logs", icon: ScrollText },
+  { title: "Integrations", url: "/admin/integrations", icon: Plug },
   { title: "Guest Controls", url: "/admin/guests", icon: Shield },
 ];
 
