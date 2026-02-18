@@ -16,7 +16,8 @@ async function requireAdmin(req: Request) {
   const userClient = createClient(supabaseUrl, supabaseAnonKey, {
     global: { headers: { authorization: authHeader } },
   });
-  const { data: { user }, error } = await userClient.auth.getUser();
+  const token = authHeader.replace(/^Bearer\s+/i, "");
+  const { data: { user }, error } = await userClient.auth.getUser(token);
   if (error || !user) throw new Error("Not authenticated");
 
   const adminClient = createClient(supabaseUrl, serviceKey);
