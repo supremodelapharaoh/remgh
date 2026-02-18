@@ -10,15 +10,21 @@ async function requireAdmin(req: Request) {
   const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 
-  const authHeader = req.headers.get("authorization");
+  console.log("[admin-actions] ENV check:", { supabaseUrl: !!supabaseUrl, anonKey: !!supabaseAnonKey, serviceKey: !!serviceKey });
+
+  const authHeader = req.headers.get("authorization") || req.headers.get("Authorization");
+  console.log("[admin-actions] authHeader present:", !!authHeader, "starts with Bearer:", authHeader?.startsWith("Bearer "));
   if (!authHeader) throw new Error("Not authenticated");
 
-  const userClient = createClient(supabaseUrl, supabaseAnonKey, {
-    global: { headers: { authorization: authHeader } },
-  });
   const token = authHeader.replace(/^Bearer\s+/i, "");
+  console.log("[admin-actions] token length:", token.length, "first 20 chars:", token.substring(0, 20));
+
+  const userClient = createClient(supabaseUrl, supabaseAnonKey, {
+    global: { headers: { Authorization: authHeader } },
+  });
   const { data: { user }, error } = await userClient.auth.getUser(token);
-  if (error || !user) throw new Error("Not authenticated");
+  console.log("[admin-actions] getUser result:", { userId: user?.id, email: user?.email, error: error?.message });
+  if (error || !user) throw new Error("Not authenticated: " + (error?.message || "no user returned"));
 
   const adminClient = createClient(supabaseUrl, serviceKey);
   const { data: role } = await adminClient
