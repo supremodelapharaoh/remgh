@@ -20,3 +20,9 @@ verify_jwt = false
 
 [functions.retry-failed-recipients]
 verify_jwt = false
+
+[functions.paystack-initiate]
+verify_jwt = false
+
+[functions.paystack-verify]
+verify_jwt = false

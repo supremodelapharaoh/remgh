@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { Settings, Key, Save, Loader2 } from "lucide-react";
+import { Settings, Key, Save, Loader2, CreditCard, ExternalLink } from "lucide-react";
 import { adminAction } from "@/lib/useAdminAction";
+import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -9,7 +10,9 @@ import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
+import { useAuth } from "@/lib/auth";
 
 const SECRET_KEYS = [
   "ARKESEL_API_KEY",
@@ -18,6 +21,9 @@ const SECRET_KEYS = [
   "TURNSTILE_SITE_KEY",
   "TURNSTILE_SECRET_KEY",
   "SUPABASE_SERVICE_ROLE_KEY",
+  "PAYSTACK_PUBLIC_KEY",
+  "PAYSTACK_SECRET_KEY",
+  "PAYSTACK_WEBHOOK_SECRET",
 ];
 
 interface AppSettings {
@@ -263,6 +269,9 @@ export default function Integrations() {
             </div>
           </CardContent>
         </Card>
+
+        {/* Section C: Paystack Test */}
+        <PaystackTestPanel />
       </div>
 
       {/* Update Secret Modal */}
@@ -293,5 +302,141 @@ export default function Integrations() {
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+function PaystackTestPanel() {
+  const { toast } = useToast();
+  const { session } = useAuth();
+  const [amount, setAmount] = useState("1");
+  const [email, setEmail] = useState("");
+  const [reference, setReference] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [verifying, setVerifying] = useState(false);
+  const [result, setResult] = useState<any>(null);
+
+  useEffect(() => {
+    if (session?.user?.email) setEmail(session.user.email);
+  }, [session]);
+
+  const baseUrl = import.meta.env.VITE_SUPABASE_URL;
+
+  async function handleInitiate() {
+    setLoading(true);
+    setResult(null);
+    try {
+      const token = (await supabase.auth.getSession()).data.session?.access_token;
+      const res = await fetch(`${baseUrl}/functions/v1/paystack-initiate`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ amount_ghs: parseFloat(amount), email }),
+      });
+      const data = await res.json();
+      if (!res.ok || data.error) {
+        toast({ title: "Initiate failed", description: data.error, variant: "destructive" });
+        setResult(data);
+      } else {
+        setReference(data.reference);
+        setResult(data);
+        toast({ title: "Payment initiated", description: `Ref: ${data.reference}` });
+        window.open(data.authorization_url, "_blank");
+      }
+    } catch (err: any) {
+      toast({ title: "Error", description: err.message, variant: "destructive" });
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleVerify() {
+    if (!reference) {
+      toast({ title: "No reference", description: "Start a test payment first.", variant: "destructive" });
+      return;
+    }
+    setVerifying(true);
+    setResult(null);
+    try {
+      const token = (await supabase.auth.getSession()).data.session?.access_token;
+      const res = await fetch(`${baseUrl}/functions/v1/paystack-verify`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ reference }),
+      });
+      const data = await res.json();
+      if (!res.ok || data.error) {
+        toast({ title: "Verify failed", description: data.error, variant: "destructive" });
+      }
+      setResult(data);
+    } catch (err: any) {
+      toast({ title: "Error", description: err.message, variant: "destructive" });
+    } finally {
+      setVerifying(false);
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex items-center gap-2">
+          <CreditCard className="h-4 w-4 text-primary" />
+          <CardTitle className="text-base">Paystack Test</CardTitle>
+        </div>
+        <CardDescription>Initialize and verify test transactions.</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-1">
+            <Label htmlFor="ps-amount">Amount (GHS)</Label>
+            <Input id="ps-amount" type="number" min="0.01" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} />
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="ps-email">Email</Label>
+            <Input id="ps-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="test@example.com" />
+          </div>
+        </div>
+
+        <div className="flex gap-2">
+          <Button onClick={handleInitiate} disabled={loading || !email || !amount}>
+            {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ExternalLink className="mr-2 h-4 w-4" />}
+            {loading ? "Initiating..." : "Start Test Payment"}
+          </Button>
+          <Button variant="outline" onClick={handleVerify} disabled={verifying || !reference}>
+            {verifying ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+            {verifying ? "Verifying..." : "Verify Last Payment"}
+          </Button>
+        </div>
+
+        {reference && (
+          <div className="text-sm">
+            <span className="text-muted-foreground">Last Reference: </span>
+            <code className="bg-muted px-1.5 py-0.5 rounded text-xs">{reference}</code>
+          </div>
+        )}
+
+        {result && (
+          <>
+            <Separator />
+            <div className="space-y-1">
+              <Label>Response</Label>
+              {result.status && (
+                <div className="flex items-center gap-2 mb-1">
+                  <span className="text-sm text-muted-foreground">Status:</span>
+                  <Badge variant={result.status === "success" ? "default" : "secondary"}>{result.status}</Badge>
+                </div>
+              )}
+              <pre className="bg-muted rounded p-3 text-xs overflow-auto max-h-48 whitespace-pre-wrap">
+                {JSON.stringify(result, null, 2)}
+              </pre>
+            </div>
+          </>
+        )}
+      </CardContent>
+    </Card>
   );
 }
