@@ -7,6 +7,7 @@ import { getGuestId } from "@/lib/guest";
 import Turnstile from "@/components/Turnstile";
 import EmailTagInput from "@/components/EmailTagInput";
 import ChannelGateModal from "@/components/ChannelGateModal";
+import ProfileCompletionPrompt from "@/components/ProfileCompletionPrompt";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -245,7 +246,8 @@ export default function CreateReminder() {
             <CardDescription>We'll send a notification at the scheduled time.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-5">
-            {/* Title */}
+            {/* Profile completion prompt */}
+            <ProfileCompletionPrompt />
             <div className="space-y-2">
               <Label htmlFor="title">Reminder Title *</Label>
               <Input id="title" placeholder="e.g. Team meeting follow-up" value={title} onChange={(e) => setTitle(e.target.value)} />

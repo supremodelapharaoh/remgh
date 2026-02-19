@@ -62,6 +62,34 @@ Deno.serve(async (req) => {
 
     const selectedChannel = channel || "email";
 
+    // Normalize phone number helper
+    function normalizeGhanaPhone(raw: string): string | null {
+      const digits = raw.replace(/[\s\-()]/g, "");
+      if (/^0\d{9}$/.test(digits)) return "233" + digits.slice(1);
+      if (/^233\d{9}$/.test(digits)) return digits;
+      if (/^\+233\d{9}$/.test(digits)) return digits.slice(1);
+      return null;
+    }
+
+    // For authenticated users, verify profile has phone_number
+    if (!isGuest && userId) {
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("phone_number")
+        .eq("id", userId)
+        .maybeSingle();
+
+      const hasPhone = profile?.phone_number && !profile.phone_number.startsWith("unknown_");
+
+      // SMS/WhatsApp channels always require a phone on profile
+      if (selectedChannel !== "email" && !hasPhone) {
+        return new Response(JSON.stringify({ error: "Add a phone number to your profile to continue." }), {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+    }
+
     // Channel gating: non-email channels require auth + paid plan
     if (selectedChannel !== "email") {
       if (isGuest) {
@@ -90,6 +118,15 @@ Deno.serve(async (req) => {
           headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
+    }
+
+    // Normalize phone_number if provided
+    let normalizedPhone = phone_number ? normalizeGhanaPhone(phone_number) : null;
+    if (phone_number && !normalizedPhone) {
+      return new Response(JSON.stringify({ error: "Invalid phone number format. Use 024XXXXXXX, +233XXXXXXXXX, or 233XXXXXXXXX." }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
     }
 
     // Guest: verify captcha + enforce daily limit
@@ -163,7 +200,7 @@ Deno.serve(async (req) => {
       priority: priority || "normal",
       overall_status: "scheduled",
       channel: selectedChannel,
-      phone_number: phone_number || null,
+      phone_number: normalizedPhone || null,
     }).select().single();
 
     if (error) throw error;
