@@ -207,6 +207,7 @@ export type Database = {
       }
       reminders: {
         Row: {
+          channel: string
           created_at: string
           email: string
           guest_id: string | null
@@ -214,6 +215,7 @@ export type Database = {
           is_guest: boolean
           message: string
           overall_status: string
+          phone_number: string | null
           priority: string
           repeat_type: string
           scheduled_datetime: string
@@ -224,6 +226,7 @@ export type Database = {
           user_id: string | null
         }
         Insert: {
+          channel?: string
           created_at?: string
           email: string
           guest_id?: string | null
@@ -231,6 +234,7 @@ export type Database = {
           is_guest?: boolean
           message?: string
           overall_status?: string
+          phone_number?: string | null
           priority?: string
           repeat_type?: string
           scheduled_datetime: string
@@ -241,6 +245,7 @@ export type Database = {
           user_id?: string | null
         }
         Update: {
+          channel?: string
           created_at?: string
           email?: string
           guest_id?: string | null
@@ -248,6 +253,7 @@ export type Database = {
           is_guest?: boolean
           message?: string
           overall_status?: string
+          phone_number?: string | null
           priority?: string
           repeat_type?: string
           scheduled_datetime?: string
@@ -256,6 +262,24 @@ export type Database = {
           title?: string
           updated_at?: string
           user_id?: string | null
+        }
+        Relationships: []
+      }
+      user_plans: {
+        Row: {
+          plan: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          plan?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          plan?: string
+          updated_at?: string
+          user_id?: string
         }
         Relationships: []
       }
