@@ -169,7 +169,7 @@ export default function UserDetail() {
             </div>
             <div className="flex justify-between items-center">
               <span className="text-muted-foreground">Plan</span>
-              <Badge variant={plan === "paid" ? "default" : "outline"} className="text-xs capitalize">{plan}</Badge>
+              <Badge variant={plan === "premium" ? "default" : "outline"} className="text-xs capitalize">{plan}</Badge>
             </div>
             <div className="flex justify-between items-center">
               <span className="text-muted-foreground">Roles</span>
@@ -224,13 +224,13 @@ export default function UserDetail() {
                 <div className="flex flex-wrap gap-2">
                   <Button
                     size="sm"
-                    variant={plan === "paid" ? "outline" : "default"}
+                    variant={plan === "premium" ? "outline" : "default"}
                     disabled={actionLoading}
-                    onClick={() => doAction(`Plan set to ${plan === "paid" ? "free" : "paid"}`, () =>
-                      adminAction("set_plan", { user_id: userId, plan: plan === "paid" ? "free" : "paid" })
+                    onClick={() => doAction(`Plan set to ${plan === "premium" ? "free" : "premium"}`, () =>
+                      adminAction("set_plan", { user_id: userId, plan: plan === "premium" ? "free" : "premium" })
                     )}
                   >
-                    <Crown className="h-3 w-3 mr-1" /> Set {plan === "paid" ? "Free" : "Paid"}
+                    <Crown className="h-3 w-3 mr-1" /> Set {plan === "premium" ? "Free" : "Premium"}
                   </Button>
 
                   <Button

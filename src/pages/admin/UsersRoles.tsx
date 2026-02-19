@@ -195,7 +195,7 @@ export default function UsersRoles() {
           <SelectContent>
             <SelectItem value="all">All Plans</SelectItem>
             <SelectItem value="free">Free</SelectItem>
-            <SelectItem value="paid">Paid</SelectItem>
+            <SelectItem value="premium">Premium</SelectItem>
           </SelectContent>
         </Select>
         <Select value={filterDisabled} onValueChange={setFilterDisabled}>
@@ -247,7 +247,7 @@ export default function UsersRoles() {
                       )}
                     </TableCell>
                     <TableCell>
-                      <Badge variant={u.plan === "paid" ? "default" : "outline"} className="text-xs capitalize">
+                      <Badge variant={u.plan === "premium" ? "default" : "outline"} className="text-xs capitalize">
                         {u.plan}
                       </Badge>
                     </TableCell>
@@ -300,8 +300,8 @@ export default function UsersRoles() {
                             <KeyRound className="h-4 w-4 mr-2" /> Send Password Reset
                           </DropdownMenuItem>
                           <DropdownMenuSeparator />
-                          <DropdownMenuItem onClick={() => handleSetPlan(u, u.plan === "paid" ? "free" : "paid")}>
-                            <Crown className="h-4 w-4 mr-2" /> Set {u.plan === "paid" ? "Free" : "Paid"} Plan
+                          <DropdownMenuItem onClick={() => handleSetPlan(u, u.plan === "premium" ? "free" : "premium")}>
+                            <Crown className="h-4 w-4 mr-2" /> Set {u.plan === "premium" ? "Free" : "Premium"} Plan
                           </DropdownMenuItem>
                           <DropdownMenuSeparator />
                           <DropdownMenuItem onClick={() => handleImpersonate(u)}>

@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -20,7 +21,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { format } from "date-fns";
-import { CalendarIcon, Clock, Bell, Send, Mail, MessageSquare, Phone, Lock } from "lucide-react";
+import { CalendarIcon, Clock, Bell, Send, Mail, MessageSquare, Phone, Lock, Sparkles } from "lucide-react";
 import AppHeader from "@/components/AppHeader";
 
 const TIMEZONES = [
@@ -60,7 +61,7 @@ type Channel = "email" | "sms" | "whatsapp";
 
 export default function CreateReminder() {
   const { user } = useAuth();
-  const { plan, isPaid } = useUserPlan();
+  const { plan, limits, isGuest, isPremium } = useUserPlan();
   const navigate = useNavigate();
   const { toast } = useToast();
 
@@ -78,8 +79,6 @@ export default function CreateReminder() {
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
   const [captchaSiteKey, setCaptchaSiteKey] = useState("");
   const [gateModal, setGateModal] = useState<{ open: boolean; variant: "guest" | "upgrade" }>({ open: false, variant: "guest" });
-
-  const isGuest = !user;
 
   // Restore draft on mount
   useEffect(() => {
@@ -111,10 +110,16 @@ export default function CreateReminder() {
     if (user?.email && emails.length === 0) setEmails([user.email]);
   }, [user]);
 
+  // Force recurring off for guests
+  useEffect(() => {
+    if (!limits.allowRecurring && repeatType !== "none") {
+      setRepeatType("none");
+    }
+  }, [limits.allowRecurring]);
+
   const canUseChannel = (ch: Channel): boolean => {
     if (ch === "email") return true;
-    if (isGuest) return false;
-    return isPaid;
+    return limits.allowSms;
   };
 
   const handleChannelSelect = (ch: Channel) => {
@@ -126,7 +131,7 @@ export default function CreateReminder() {
       setGateModal({ open: true, variant: "guest" });
       return;
     }
-    if (!isPaid) {
+    if (!isPremium) {
       setGateModal({ open: true, variant: "upgrade" });
       return;
     }
@@ -136,7 +141,6 @@ export default function CreateReminder() {
   const handleGateAction = () => {
     setGateModal({ open: false, variant: gateModal.variant });
     if (gateModal.variant === "guest") {
-      // Save draft before redirecting
       saveDraft({
         title, message, emails, date: date?.toISOString(), time, timezone, repeatType, priority, channel: "email", phoneNumber,
       });
@@ -233,10 +237,29 @@ export default function CreateReminder() {
     { value: "whatsapp", label: "WhatsApp", icon: <MessageSquare className="h-4 w-4" /> },
   ];
 
+  const upgradeBanner = isGuest
+    ? { text: "Sign up to unlock recurring reminders, SMS & more recipients.", action: "Sign Up Free", href: "/auth" }
+    : plan === "free"
+    ? { text: "Upgrade to Premium for SMS, WhatsApp, unlimited reminders & recipients.", action: "Upgrade", href: "/upgrade" }
+    : null;
+
   return (
     <div className="min-h-screen bg-background">
       <AppHeader />
       <main className="mx-auto max-w-lg px-4 py-8">
+        {/* Upgrade banner */}
+        {upgradeBanner && (
+          <Alert className="mb-4 border-primary/20 bg-primary/5">
+            <Sparkles className="h-4 w-4 text-primary" />
+            <AlertDescription className="flex items-center justify-between">
+              <span className="text-sm">{upgradeBanner.text}</span>
+              <Button size="sm" variant="outline" className="ml-3 shrink-0" onClick={() => navigate(upgradeBanner.href)}>
+                {upgradeBanner.action}
+              </Button>
+            </AlertDescription>
+          </Alert>
+        )}
+
         <Card className="shadow-lg">
           <CardHeader>
             <div className="flex items-center gap-2">
@@ -246,8 +269,9 @@ export default function CreateReminder() {
             <CardDescription>We'll send a notification at the scheduled time.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-5">
-            {/* Profile completion prompt */}
             <ProfileCompletionPrompt />
+
+            {/* Title */}
             <div className="space-y-2">
               <Label htmlFor="title">Reminder Title *</Label>
               <Input id="title" placeholder="e.g. Team meeting follow-up" value={title} onChange={(e) => setTitle(e.target.value)} />
@@ -289,8 +313,8 @@ export default function CreateReminder() {
               {isGuest && (
                 <p className="text-xs text-muted-foreground">SMS & WhatsApp require an account. <button type="button" className="text-primary hover:underline" onClick={() => setGateModal({ open: true, variant: "guest" })}>Sign up</button></p>
               )}
-              {!isGuest && !isPaid && (
-                <p className="text-xs text-muted-foreground">SMS & WhatsApp available on paid plan. <button type="button" className="text-primary hover:underline" onClick={() => navigate("/upgrade")}>Upgrade</button></p>
+              {!isGuest && !isPremium && (
+                <p className="text-xs text-muted-foreground">SMS & WhatsApp available on Premium plan. <button type="button" className="text-primary hover:underline" onClick={() => navigate("/upgrade")}>Upgrade</button></p>
               )}
             </div>
 
@@ -301,7 +325,7 @@ export default function CreateReminder() {
                 <Input
                   id="phone"
                   type="tel"
-                  placeholder="+1234567890"
+                  placeholder="0241234567"
                   value={phoneNumber}
                   onChange={(e) => setPhoneNumber(e.target.value)}
                 />
@@ -310,8 +334,13 @@ export default function CreateReminder() {
 
             {/* Recipients */}
             <div className="space-y-2">
-              <Label>Recipients *</Label>
-              <EmailTagInput emails={emails} onChange={setEmails} placeholder="recipient@example.com" />
+              <Label>Recipients * {limits.maxRecipients !== Infinity && <span className="text-muted-foreground font-normal">(max {limits.maxRecipients})</span>}</Label>
+              <EmailTagInput
+                emails={emails}
+                onChange={setEmails}
+                placeholder="recipient@example.com"
+                maxRecipients={limits.maxRecipients}
+              />
             </div>
 
             {/* Date & Time */}
@@ -354,16 +383,30 @@ export default function CreateReminder() {
 
             {/* Repeat */}
             <div className="space-y-2">
-              <Label>Repeat</Label>
-              <Select value={repeatType} onValueChange={setRepeatType}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">None</SelectItem>
-                  <SelectItem value="daily">Daily</SelectItem>
-                  <SelectItem value="weekly">Weekly</SelectItem>
-                  <SelectItem value="monthly">Monthly</SelectItem>
-                </SelectContent>
-              </Select>
+              <Label className="flex items-center gap-2">
+                Repeat
+                {!limits.allowRecurring && <Lock className="h-3 w-3 text-muted-foreground" />}
+              </Label>
+              {limits.allowRecurring ? (
+                <Select value={repeatType} onValueChange={setRepeatType}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">None</SelectItem>
+                    <SelectItem value="daily">Daily</SelectItem>
+                    <SelectItem value="weekly">Weekly</SelectItem>
+                    <SelectItem value="monthly">Monthly</SelectItem>
+                  </SelectContent>
+                </Select>
+              ) : (
+                <div>
+                  <p className="text-sm text-muted-foreground py-2 px-3 border rounded-md bg-muted/50">
+                    Recurring reminders require {isGuest ? "an account" : "a Premium plan"}.{" "}
+                    <button type="button" className="text-primary hover:underline" onClick={() => navigate(isGuest ? "/auth" : "/upgrade")}>
+                      {isGuest ? "Sign up" : "Upgrade"}
+                    </button>
+                  </p>
+                </div>
+              )}
             </div>
 
             {/* Priority */}
@@ -375,6 +418,13 @@ export default function CreateReminder() {
                 <ToggleGroupItem value="high" className="data-[state=on]:bg-destructive data-[state=on]:text-destructive-foreground">High</ToggleGroupItem>
               </ToggleGroup>
             </div>
+
+            {/* Guest delay notice */}
+            {isGuest && (
+              <p className="text-xs text-muted-foreground bg-muted/50 rounded-md px-3 py-2">
+                ⏱ Guest reminders have a 2-minute sending delay. Sign up to remove it.
+              </p>
+            )}
 
             {/* Captcha for guests */}
             {isGuest && captchaSiteKey && (

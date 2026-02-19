@@ -7,13 +7,16 @@ interface EmailTagInputProps {
   emails: string[];
   onChange: (emails: string[]) => void;
   placeholder?: string;
+  maxRecipients?: number;
 }
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export default function EmailTagInput({ emails, onChange, placeholder }: EmailTagInputProps) {
+export default function EmailTagInput({ emails, onChange, placeholder, maxRecipients }: EmailTagInputProps) {
   const [inputValue, setInputValue] = useState("");
   const [error, setError] = useState("");
+
+  const atLimit = maxRecipients !== undefined && maxRecipients !== Infinity && emails.length >= maxRecipients;
 
   const addEmail = (raw: string) => {
     const email = raw.trim().toLowerCase();
@@ -24,6 +27,10 @@ export default function EmailTagInput({ emails, onChange, placeholder }: EmailTa
     }
     if (emails.includes(email)) {
       setError("Email already added");
+      return;
+    }
+    if (atLimit) {
+      setError(`Maximum ${maxRecipients} recipient(s) allowed on your plan.`);
       return;
     }
     setError("");
@@ -49,6 +56,10 @@ export default function EmailTagInput({ emails, onChange, placeholder }: EmailTa
     let hasError = false;
     for (const part of parts) {
       const email = part.trim().toLowerCase();
+      if (maxRecipients !== undefined && maxRecipients !== Infinity && newEmails.length >= maxRecipients) {
+        hasError = true;
+        break;
+      }
       if (EMAIL_REGEX.test(email) && !newEmails.includes(email)) {
         newEmails.push(email);
       } else if (!EMAIL_REGEX.test(email)) {
@@ -56,7 +67,7 @@ export default function EmailTagInput({ emails, onChange, placeholder }: EmailTa
       }
     }
     onChange(newEmails);
-    if (hasError) setError("Some invalid emails were skipped");
+    if (hasError) setError("Some emails were skipped (invalid or limit reached)");
     else setError("");
     setInputValue("");
   };
@@ -81,22 +92,27 @@ export default function EmailTagInput({ emails, onChange, placeholder }: EmailTa
             </button>
           </Badge>
         ))}
-        <Input
-          type="text"
-          value={inputValue}
-          onChange={(e) => {
-            setInputValue(e.target.value);
-            setError("");
-          }}
-          onKeyDown={handleKeyDown}
-          onPaste={handlePaste}
-          onBlur={() => { if (inputValue) addEmail(inputValue); }}
-          placeholder={emails.length === 0 ? (placeholder || "Add email addresses...") : ""}
-          className="border-0 shadow-none focus-visible:ring-0 px-0 h-7 min-w-[180px] flex-1"
-        />
+        {!atLimit && (
+          <Input
+            type="text"
+            value={inputValue}
+            onChange={(e) => {
+              setInputValue(e.target.value);
+              setError("");
+            }}
+            onKeyDown={handleKeyDown}
+            onPaste={handlePaste}
+            onBlur={() => { if (inputValue) addEmail(inputValue); }}
+            placeholder={emails.length === 0 ? (placeholder || "Add email addresses...") : ""}
+            className="border-0 shadow-none focus-visible:ring-0 px-0 h-7 min-w-[180px] flex-1"
+          />
+        )}
       </div>
       {error && <p className="text-sm text-destructive">{error}</p>}
       <p className="text-xs text-muted-foreground">
+        {maxRecipients !== undefined && maxRecipients !== Infinity
+          ? `Max ${maxRecipients} recipient(s) on your plan. `
+          : ""}
         Recipients are always private (sent individually). Press Enter or comma to add.
       </p>
     </div>
