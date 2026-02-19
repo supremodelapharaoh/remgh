@@ -304,6 +304,30 @@ export type Database = {
         }
         Relationships: []
       }
+      user_status: {
+        Row: {
+          disabled_at: string | null
+          disabled_by: string | null
+          is_disabled: boolean
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          disabled_at?: string | null
+          disabled_by?: string | null
+          is_disabled?: boolean
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          disabled_at?: string | null
+          disabled_by?: string | null
+          is_disabled?: boolean
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never

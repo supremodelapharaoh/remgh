@@ -4,6 +4,8 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { AuthProvider, RequireAuth } from "@/lib/auth";
+import { ImpersonationProvider } from "@/lib/impersonation";
+import ImpersonationBanner from "@/components/ImpersonationBanner";
 import Auth from "./pages/Auth";
 import CreateReminder from "./pages/CreateReminder";
 import Reminders from "./pages/Reminders";
@@ -30,25 +32,28 @@ const App = () => (
       <Sonner />
       <BrowserRouter>
         <AuthProvider>
-          <Routes>
-            <Route path="/auth" element={<Auth />} />
-            <Route path="/" element={<CreateReminder />} />
-            <Route path="/reminders" element={<Reminders />} />
-            <Route path="/success" element={<Success />} />
-            <Route path="/upgrade" element={<Upgrade />} />
-            <Route path="/admin" element={<AdminLayout />}>
-              <Route index element={<Dashboard />} />
-              <Route path="reminders" element={<AdminReminders />} />
-              <Route path="users" element={<UsersRoles />} />
-              <Route path="email" element={<EmailSettings />} />
-              <Route path="templates" element={<Templates />} />
-              <Route path="logs" element={<Logs />} />
-              <Route path="guests" element={<GuestControls />} />
-              <Route path="integrations" element={<Integrations />} />
-              <Route path="diagnostics" element={<Diagnostics />} />
-            </Route>
-            <Route path="*" element={<NotFound />} />
-          </Routes>
+          <ImpersonationProvider>
+            <ImpersonationBanner />
+            <Routes>
+              <Route path="/auth" element={<Auth />} />
+              <Route path="/" element={<CreateReminder />} />
+              <Route path="/reminders" element={<Reminders />} />
+              <Route path="/success" element={<Success />} />
+              <Route path="/upgrade" element={<Upgrade />} />
+              <Route path="/admin" element={<AdminLayout />}>
+                <Route index element={<Dashboard />} />
+                <Route path="reminders" element={<AdminReminders />} />
+                <Route path="users" element={<UsersRoles />} />
+                <Route path="email" element={<EmailSettings />} />
+                <Route path="templates" element={<Templates />} />
+                <Route path="logs" element={<Logs />} />
+                <Route path="guests" element={<GuestControls />} />
+                <Route path="integrations" element={<Integrations />} />
+                <Route path="diagnostics" element={<Diagnostics />} />
+              </Route>
+              <Route path="*" element={<NotFound />} />
+            </Routes>
+          </ImpersonationProvider>
         </AuthProvider>
       </BrowserRouter>
     </TooltipProvider>
