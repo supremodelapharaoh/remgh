@@ -32,6 +32,22 @@ async function requireAdmin(req: Request) {
   return { user, adminClient };
 }
 
+function json(data: any, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}
+
+async function auditLog(adminClient: any, actorId: string, action: string, target: string | null, metadata?: any) {
+  await adminClient.from("audit_logs").insert({
+    actor_user_id: actorId,
+    action,
+    target,
+    metadata: metadata ?? null,
+  });
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
@@ -46,10 +62,10 @@ Deno.serve(async (req) => {
       case "dashboard_stats": {
         const { data: reminders } = await adminClient.from("reminders").select("status, is_guest, created_at");
         const total = reminders?.length ?? 0;
-        const sent = reminders?.filter(r => r.status === "sent").length ?? 0;
-        const failed = reminders?.filter(r => r.status === "failed").length ?? 0;
-        const scheduled = reminders?.filter(r => r.status === "scheduled").length ?? 0;
-        const guestCount = reminders?.filter(r => r.is_guest).length ?? 0;
+        const sent = reminders?.filter((r: any) => r.status === "sent").length ?? 0;
+        const failed = reminders?.filter((r: any) => r.status === "failed").length ?? 0;
+        const scheduled = reminders?.filter((r: any) => r.status === "scheduled").length ?? 0;
+        const guestCount = reminders?.filter((r: any) => r.is_guest).length ?? 0;
         const successRate = total > 0 ? Math.round((sent / total) * 100) : 0;
 
         const now = new Date();
@@ -59,7 +75,7 @@ Deno.serve(async (req) => {
           d.setDate(d.getDate() - i);
           daily[d.toISOString().slice(0, 10)] = 0;
         }
-        reminders?.forEach(r => {
+        reminders?.forEach((r: any) => {
           const day = r.created_at.slice(0, 10);
           if (daily[day] !== undefined) daily[day]++;
         });
@@ -68,22 +84,29 @@ Deno.serve(async (req) => {
         return json({ total, sent, failed, scheduled, guestCount, successRate, recentActivity });
       }
 
-      // ── List all users with roles ──
+      // ── List all users with roles, plans, status ──
       case "list_users": {
         const { data: { users }, error } = await adminClient.auth.admin.listUsers({ perPage: 500 });
         if (error) throw error;
 
         const { data: roles } = await adminClient.from("user_roles").select("user_id, role");
         const { data: profiles } = await adminClient.from("profiles").select("id, display_name, email");
+        const { data: plans } = await adminClient.from("user_plans").select("user_id, plan");
+        const { data: statuses } = await adminClient.from("user_status").select("user_id, is_disabled");
 
-        const mapped = users.map(u => {
-          const profile = profiles?.find(p => p.id === u.id);
-          const userRoles = roles?.filter(r => r.user_id === u.id).map(r => r.role) ?? [];
+        const mapped = users.map((u: any) => {
+          const profile = profiles?.find((p: any) => p.id === u.id);
+          const userRoles = roles?.filter((r: any) => r.user_id === u.id).map((r: any) => r.role) ?? [];
+          const userPlan = plans?.find((p: any) => p.user_id === u.id);
+          const userStatus = statuses?.find((s: any) => s.user_id === u.id);
           return {
             id: u.id,
             email: u.email,
             display_name: profile?.display_name,
             roles: userRoles,
+            plan: userPlan?.plan ?? "free",
+            is_disabled: userStatus?.is_disabled ?? false,
+            email_confirmed_at: u.email_confirmed_at,
             created_at: u.created_at,
             last_sign_in_at: u.last_sign_in_at,
           };
@@ -91,24 +114,14 @@ Deno.serve(async (req) => {
         return json({ users: mapped });
       }
 
-      // ── Update user role ──
+      // ── Set role ──
       case "set_role": {
         const { user_id, role } = params;
         if (!user_id || !role) throw new Error("user_id and role required");
-
-        // Remove existing roles
         await adminClient.from("user_roles").delete().eq("user_id", user_id);
-        // Insert new
         const { error } = await adminClient.from("user_roles").insert({ user_id, role });
         if (error) throw error;
-
-        // Audit log
-        await adminClient.from("audit_logs").insert({
-          actor_user_id: user.id,
-          action: "set_role",
-          target: user_id,
-          metadata: { role },
-        });
+        await auditLog(adminClient, user.id, "set_role", user_id, { role });
         return json({ success: true });
       }
 
@@ -117,11 +130,123 @@ Deno.serve(async (req) => {
         const { user_id: uid } = params;
         if (!uid) throw new Error("user_id required");
         await adminClient.from("user_roles").delete().eq("user_id", uid);
-        await adminClient.from("audit_logs").insert({
-          actor_user_id: user.id,
-          action: "remove_role",
-          target: uid,
+        await auditLog(adminClient, user.id, "remove_role", uid);
+        return json({ success: true });
+      }
+
+      // ── Confirm user email ──
+      case "confirm_user": {
+        const { user_id: cuid } = params;
+        if (!cuid) throw new Error("user_id required");
+        const { error } = await adminClient.auth.admin.updateUserById(cuid, {
+          email_confirm: true,
         });
+        if (error) throw error;
+        await auditLog(adminClient, user.id, "confirm_email", cuid);
+        return json({ success: true });
+      }
+
+      // ── Toggle user disabled ──
+      case "toggle_user_disabled": {
+        const { user_id: tuid, is_disabled } = params;
+        if (!tuid || typeof is_disabled !== "boolean") throw new Error("user_id and is_disabled required");
+
+        // Update auth user ban
+        const { error: authErr } = await adminClient.auth.admin.updateUserById(tuid, {
+          ban_duration: is_disabled ? "876000h" : "none", // ~100 years or unban
+        });
+        if (authErr) throw authErr;
+
+        // Upsert user_status
+        const { error: statusErr } = await adminClient.from("user_status").upsert({
+          user_id: tuid,
+          is_disabled,
+          disabled_at: is_disabled ? new Date().toISOString() : null,
+          disabled_by: is_disabled ? user.id : null,
+          updated_at: new Date().toISOString(),
+        }, { onConflict: "user_id" });
+        if (statusErr) throw statusErr;
+
+        await auditLog(adminClient, user.id, is_disabled ? "disable_user" : "enable_user", tuid);
+        return json({ success: true });
+      }
+
+      // ── Send password reset ──
+      case "send_password_reset": {
+        const { email } = params;
+        if (!email) throw new Error("email required");
+        const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+        const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
+        const anonClient = createClient(supabaseUrl, supabaseAnonKey);
+        const { error } = await anonClient.auth.resetPasswordForEmail(email);
+        if (error) throw error;
+        await auditLog(adminClient, user.id, "send_password_reset", email);
+        return json({ success: true });
+      }
+
+      // ── Set user plan ──
+      case "set_plan": {
+        const { user_id: puid, plan } = params;
+        if (!puid || !plan) throw new Error("user_id and plan required");
+        if (!["free", "paid"].includes(plan)) throw new Error("plan must be 'free' or 'paid'");
+        const { error } = await adminClient.from("user_plans").upsert({
+          user_id: puid,
+          plan,
+          updated_at: new Date().toISOString(),
+        }, { onConflict: "user_id" });
+        if (error) throw error;
+        await auditLog(adminClient, user.id, "set_plan", puid, { plan });
+        return json({ success: true });
+      }
+
+      // ── Impersonate user ──
+      case "impersonate_user": {
+        const { user_id: iuid } = params;
+        if (!iuid) throw new Error("user_id required");
+
+        // Prevent self-impersonation
+        if (iuid === user.id) throw new Error("Cannot impersonate yourself");
+
+        // Generate a magic link (acts as impersonation token)
+        const { data: linkData, error: linkErr } = await adminClient.auth.admin.generateLink({
+          type: "magiclink",
+          email: "", // will be resolved
+        });
+
+        // Instead, we'll create a signed session directly
+        // Use admin API to create a session for the target user
+        // We'll store impersonation state in a simple approach:
+        // return user info so client can manage the session
+        const { data: targetUser, error: tuErr } = await adminClient.auth.admin.getUserById(iuid);
+        if (tuErr || !targetUser?.user) throw new Error("Target user not found");
+
+        const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString(); // 10 min
+
+        await auditLog(adminClient, user.id, "IMPERSONATE_START", iuid, {
+          target_email: targetUser.user.email,
+          expires_at: expiresAt,
+        });
+
+        // Generate a magic link for the target user
+        const { data: magicLink, error: mlErr } = await adminClient.auth.admin.generateLink({
+          type: "magiclink",
+          email: targetUser.user.email!,
+        });
+        if (mlErr) throw mlErr;
+
+        return json({
+          success: true,
+          token_hash: magicLink.properties?.hashed_token,
+          email: targetUser.user.email,
+          expires_at: expiresAt,
+          user_id: iuid,
+        });
+      }
+
+      // ── End impersonation ──
+      case "end_impersonation": {
+        const { impersonated_user_id } = params;
+        await auditLog(adminClient, user.id, "IMPERSONATE_END", impersonated_user_id ?? null);
         return json({ success: true });
       }
 
@@ -131,12 +256,7 @@ Deno.serve(async (req) => {
         if (!ids?.length) throw new Error("ids required");
         const { error } = await adminClient.from("reminders").delete().in("id", ids);
         if (error) throw error;
-        await adminClient.from("audit_logs").insert({
-          actor_user_id: user.id,
-          action: "bulk_delete_reminders",
-          target: "reminders",
-          metadata: { count: ids.length },
-        });
+        await auditLog(adminClient, user.id, "bulk_delete_reminders", "reminders", { count: ids.length });
         return json({ success: true, deleted: ids.length });
       }
 
@@ -149,16 +269,11 @@ Deno.serve(async (req) => {
           .update({ ...updates, updated_at: new Date().toISOString(), updated_by: user.id })
           .eq("id", 1);
         if (error) throw error;
-        await adminClient.from("audit_logs").insert({
-          actor_user_id: user.id,
-          action: "update_setting",
-          target: "app_settings",
-          metadata: updates,
-        });
+        await auditLog(adminClient, user.id, "update_setting", "app_settings", updates);
         return json({ success: true });
       }
 
-      // ── Get app settings (single row) ──
+      // ── Get app settings ──
       case "get_settings": {
         const { data } = await adminClient.from("app_settings").select("*").eq("id", 1).single();
         return json({ settings: data });
@@ -186,7 +301,7 @@ Deno.serve(async (req) => {
         return json({ logs: data ?? [] });
       }
 
-      // ── Get recipients for a reminder ──
+      // ── Get recipients ──
       case "get_recipients": {
         const { reminder_id } = params;
         if (!reminder_id) throw new Error("reminder_id required");
@@ -199,7 +314,7 @@ Deno.serve(async (req) => {
         return json({ recipients: data ?? [] });
       }
 
-      // ── List integration secrets (names + status only, never values) ──
+      // ── List integration secrets ──
       case "list_secrets": {
         const { data } = await adminClient
           .from("integration_secrets")
@@ -218,12 +333,7 @@ Deno.serve(async (req) => {
             { onConflict: "name" }
           );
         if (error) throw error;
-        await adminClient.from("audit_logs").insert({
-          actor_user_id: user.id,
-          action: "upsert_secret",
-          target: name,
-          metadata: { note: "Secret value updated" },
-        });
+        await auditLog(adminClient, user.id, "upsert_secret", name, { note: "Secret value updated" });
         return json({ success: true });
       }
 
@@ -239,10 +349,3 @@ Deno.serve(async (req) => {
     });
   }
 });
-
-function json(data: any, status = 200) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
-  });
-}

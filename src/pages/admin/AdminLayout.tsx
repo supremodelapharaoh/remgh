@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { Outlet, useNavigate } from "react-router-dom";
 import { useAuth } from "@/lib/auth";
 import { useIsAdmin } from "@/lib/useAdmin";
+import { useImpersonation } from "@/lib/impersonation";
 import {
   Sidebar, SidebarContent, SidebarGroup, SidebarGroupContent, SidebarGroupLabel,
   SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger,
@@ -27,12 +28,17 @@ export default function AdminLayout() {
   const navigate = useNavigate();
   const { user, loading: authLoading } = useAuth();
   const { isAdmin, loading: adminLoading } = useIsAdmin();
+  const { active: isImpersonating } = useImpersonation();
 
   useEffect(() => {
+    if (isImpersonating) {
+      navigate("/");
+      return;
+    }
     if (!authLoading && !adminLoading && (!user || !isAdmin)) {
       navigate("/");
     }
-  }, [user, isAdmin, authLoading, adminLoading, navigate]);
+  }, [user, isAdmin, authLoading, adminLoading, isImpersonating, navigate]);
 
   if (authLoading || adminLoading) {
     return (
