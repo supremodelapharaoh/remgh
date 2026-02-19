@@ -5,6 +5,9 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
+const BRANDED_FOOTER = `<p style="color: #9ca3af; font-size: 11px; text-align: center; margin-top: 24px; border-top: 1px solid #e5e7eb; padding-top: 16px;">Sent via <a href="https://remgh.lovable.app" style="color: #6366f1; text-decoration: none;">RemGH</a> — <a href="https://remgh.lovable.app/upgrade" style="color: #6366f1; text-decoration: none;">Upgrade to remove this</a></p>`;
+const UNBRANDED_FOOTER = `<p style="color: #9ca3af; font-size: 12px; text-align: center; margin-top: 24px;">Sent by Email Reminder App</p>`;
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
@@ -18,31 +21,56 @@ Deno.serve(async (req) => {
 
     if (!resendApiKey) {
       return new Response(JSON.stringify({ error: "RESEND_API_KEY not configured" }), {
-        status: 500,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
     if (!fromEmail) {
       return new Response(JSON.stringify({ error: "FROM_EMAIL not configured" }), {
-        status: 500,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
-    const now = new Date().toISOString();
+    const now = new Date();
+    const nowIso = now.toISOString();
+
+    // For guest reminders, apply 2-minute delay: only send if scheduled_datetime + 2min <= now
     const { data: reminders, error } = await supabase
       .from("reminders")
       .select("*")
       .in("overall_status", ["scheduled"])
-      .lte("scheduled_datetime", now);
+      .lte("scheduled_datetime", nowIso);
 
     if (error) throw error;
 
     const results = [];
     for (const reminder of reminders ?? []) {
       try {
+        // Guest delay: 2 minutes after scheduled time
+        if (reminder.is_guest) {
+          const scheduledTime = new Date(reminder.scheduled_datetime).getTime();
+          const delayMs = 2 * 60 * 1000; // 2 minutes
+          if (now.getTime() < scheduledTime + delayMs) {
+            // Not yet time to send, skip
+            continue;
+          }
+        }
+
+        // Determine plan for branding/fallback
+        let planType: "guest" | "free" | "premium" = "guest";
+        if (!reminder.is_guest && reminder.user_id) {
+          const { data: planRow } = await supabase
+            .from("user_plans")
+            .select("plan")
+            .eq("user_id", reminder.user_id)
+            .maybeSingle();
+          planType = planRow?.plan === "premium" ? "premium" : "free";
+        }
+
+        const isPremium = planType === "premium";
+        const footer = isPremium ? UNBRANDED_FOOTER : BRANDED_FOOTER;
+
         // Channel enforcement at send time
         if (reminder.channel && reminder.channel !== "email") {
           if (reminder.is_guest || !reminder.user_id) {
@@ -57,24 +85,20 @@ Deno.serve(async (req) => {
             results.push({ id: reminder.id, status: "failed", error: "channel_not_allowed" });
             continue;
           }
-          const { data: planRow } = await supabase
-            .from("user_plans")
-            .select("plan")
-            .eq("user_id", reminder.user_id)
-            .maybeSingle();
-          if (!planRow || planRow.plan !== "paid") {
+          if (!isPremium) {
             await supabase.from("reminders").update({ status: "failed", overall_status: "failed" }).eq("id", reminder.id);
             await supabase.from("delivery_logs").insert({
               reminder_id: reminder.id,
               recipient: reminder.email,
               channel: reminder.channel,
               status: "failed",
-              error_message: "Paid plan required for SMS/WhatsApp",
+              error_message: "Premium plan required for SMS/WhatsApp",
             });
             results.push({ id: reminder.id, status: "failed", error: "plan_required" });
             continue;
           }
         }
+
         // Get recipients for this reminder
         const { data: recipients } = await supabase
           .from("reminder_recipients")
@@ -82,7 +106,6 @@ Deno.serve(async (req) => {
           .eq("reminder_id", reminder.id)
           .eq("status", "pending");
 
-        // If no recipients table rows exist (legacy), fall back to single email
         const recipientList = (recipients && recipients.length > 0)
           ? recipients
           : [{ id: null, email: reminder.email, attempt_count: 0 }];
@@ -123,7 +146,7 @@ Deno.serve(async (req) => {
                         <tr><td style="padding: 4px 0; font-weight: 600;">Repeat</td><td style="padding: 4px 0; text-transform: capitalize;">${reminder.repeat_type}</td></tr>
                       </table>
                     </div>
-                    <p style="color: #9ca3af; font-size: 12px; text-align: center; margin-top: 24px;">Sent by Email Reminder App</p>
+                    ${footer}
                   </div>
                 `,
               }),
@@ -140,14 +163,12 @@ Deno.serve(async (req) => {
                   attempt_count: (recipient.attempt_count || 0) + 1,
                 }).eq("id", recipient.id);
               }
-              // Delivery log
               await supabase.from("delivery_logs").insert({
                 reminder_id: reminder.id,
-                owner_id: reminder.user_id,
-                guest_id: reminder.guest_id,
-                recipient_email: recipient.email,
+                recipient: recipient.email,
+                channel: "email",
                 status: "sent",
-                provider_message_id: resData.id || null,
+                provider_response: resData.id || null,
               });
             } else {
               const errBody = await emailRes.text();
@@ -161,12 +182,67 @@ Deno.serve(async (req) => {
               }
               await supabase.from("delivery_logs").insert({
                 reminder_id: reminder.id,
-                owner_id: reminder.user_id,
-                guest_id: reminder.guest_id,
-                recipient_email: recipient.email,
+                recipient: recipient.email,
+                channel: "email",
                 status: "failed",
                 error_message: errBody.slice(0, 500),
               });
+
+              // Premium SMS fallback: if email failed and user has phone, try SMS
+              if (isPremium && reminder.phone_number) {
+                try {
+                  const { data: arkeselSecret } = await supabase
+                    .from("integration_secrets")
+                    .select("value")
+                    .eq("name", "ARKESEL_API_KEY")
+                    .maybeSingle();
+
+                  if (arkeselSecret?.value) {
+                    const { data: appSettings } = await supabase
+                      .from("app_settings")
+                      .select("sms_sender_id")
+                      .eq("id", 1)
+                      .maybeSingle();
+
+                    const smsRes = await fetch("https://sms.arkesel.com/api/v2/sms/send", {
+                      method: "POST",
+                      headers: {
+                        "Content-Type": "application/json",
+                        "api-key": arkeselSecret.value,
+                      },
+                      body: JSON.stringify({
+                        sender: appSettings?.sms_sender_id || "RemGH",
+                        message: `Reminder: ${reminder.title}\n${reminder.message || "This is your scheduled reminder."}`,
+                        recipients: [reminder.phone_number],
+                      }),
+                    });
+
+                    const smsData = await smsRes.json();
+                    await supabase.from("delivery_logs").insert({
+                      reminder_id: reminder.id,
+                      recipient: reminder.phone_number,
+                      channel: "sms",
+                      status: smsRes.ok ? "sent" : "failed",
+                      provider_response: JSON.stringify(smsData).slice(0, 500),
+                      error_message: smsRes.ok ? null : "SMS fallback attempt",
+                    });
+
+                    if (smsRes.ok) {
+                      // SMS fallback succeeded, count as sent
+                      failedCount--;
+                      sentCount++;
+                      if (recipient.id) {
+                        await supabase.from("reminder_recipients").update({
+                          status: "sent",
+                          sent_at: new Date().toISOString(),
+                        }).eq("id", recipient.id);
+                      }
+                    }
+                  }
+                } catch (_smsErr) {
+                  // SMS fallback failed silently, keep original failure
+                }
+              }
             }
           } catch (e) {
             failedCount++;
@@ -179,9 +255,8 @@ Deno.serve(async (req) => {
             }
             await supabase.from("delivery_logs").insert({
               reminder_id: reminder.id,
-              owner_id: reminder.user_id,
-              guest_id: reminder.guest_id,
-              recipient_email: recipient.email,
+              recipient: recipient.email,
+              channel: "email",
               status: "failed",
               error_message: String(e).slice(0, 500),
             });
@@ -215,9 +290,10 @@ Deno.serve(async (req) => {
             repeat_type: reminder.repeat_type,
             priority: reminder.priority,
             overall_status: "scheduled",
+            channel: reminder.channel,
+            phone_number: reminder.phone_number,
           }).select().single();
 
-          // Copy recipients for recurring
           if (newReminder && recipients && recipients.length > 0) {
             const newRecipients = recipients.map((r: any) => ({
               reminder_id: newReminder.id,

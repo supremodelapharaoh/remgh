@@ -189,7 +189,7 @@ Deno.serve(async (req) => {
       case "set_plan": {
         const { user_id: puid, plan } = params;
         if (!puid || !plan) throw new Error("user_id and plan required");
-        if (!["free", "paid"].includes(plan)) throw new Error("plan must be 'free' or 'paid'");
+        if (!["free", "premium"].includes(plan)) throw new Error("plan must be 'free' or 'premium'");
         const { error } = await adminClient.from("user_plans").upsert({
           user_id: puid,
           plan,

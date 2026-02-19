@@ -2,17 +2,19 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
+import { useUserPlan } from "@/hooks/useUserPlan";
 import { getGuestId } from "@/lib/guest";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { format } from "date-fns";
-import { Plus, Search, MoreVertical, Calendar, Trash2, Copy } from "lucide-react";
+import { Plus, Search, MoreVertical, Calendar, Trash2, Copy, Sparkles } from "lucide-react";
 import AppHeader from "@/components/AppHeader";
 
 interface Reminder {
@@ -36,6 +38,7 @@ const statusStyles: Record<string, string> = {
 
 export default function Reminders() {
   const { user } = useAuth();
+  const { plan, isGuest: isGuestPlan } = useUserPlan();
   const navigate = useNavigate();
   const { toast } = useToast();
   const [reminders, setReminders] = useState<Reminder[]>([]);
@@ -133,6 +136,25 @@ export default function Reminders() {
     <div className="min-h-screen bg-background">
       <AppHeader />
       <main className="mx-auto max-w-lg px-4 py-8">
+        {/* Upgrade banner */}
+        {isGuestPlan && (
+          <Alert className="mb-4 border-primary/20 bg-primary/5">
+            <Sparkles className="h-4 w-4 text-primary" />
+            <AlertDescription className="flex items-center justify-between">
+              <span className="text-sm">Upgrade to unlock recurring reminders & SMS.</span>
+              <Button size="sm" variant="outline" className="ml-3 shrink-0" onClick={() => navigate("/auth")}>Sign Up</Button>
+            </AlertDescription>
+          </Alert>
+        )}
+        {plan === "free" && (
+          <Alert className="mb-4 border-primary/20 bg-primary/5">
+            <Sparkles className="h-4 w-4 text-primary" />
+            <AlertDescription className="flex items-center justify-between">
+              <span className="text-sm">Upgrade to Premium for SMS & unlimited reminders.</span>
+              <Button size="sm" variant="outline" className="ml-3 shrink-0" onClick={() => navigate("/upgrade")}>Upgrade</Button>
+            </AlertDescription>
+          </Alert>
+        )}
         <div className="mb-6 flex items-center justify-between">
           <h1 className="text-2xl font-bold">My Reminders</h1>
         </div>

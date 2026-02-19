@@ -24,13 +24,13 @@ export default function ChannelGateModal({ open, onClose, variant, onAction }: C
         <DialogHeader>
           <DialogTitle>
             {isGuest
-              ? "Create an account to use SMS/WhatsApp reminders"
-              : "Upgrade to unlock SMS/WhatsApp"}
+              ? "Create an account to unlock SMS & WhatsApp"
+              : "Upgrade to Premium to unlock SMS & WhatsApp"}
           </DialogTitle>
           <DialogDescription>
             {isGuest
-              ? "SMS and WhatsApp reminders require an account. Sign up to continue."
-              : "SMS and WhatsApp reminders are available on the paid plan."}
+              ? "SMS and WhatsApp reminders require an account. Sign up for free to continue."
+              : "SMS and WhatsApp reminders are available on the Premium plan. Upgrade to unlock all features."}
           </DialogDescription>
         </DialogHeader>
         <DialogFooter className="gap-2 sm:gap-0">
@@ -38,7 +38,7 @@ export default function ChannelGateModal({ open, onClose, variant, onAction }: C
             {isGuest ? "Cancel" : "Not now"}
           </Button>
           <Button onClick={onAction}>
-            {isGuest ? "Sign up" : "Upgrade"}
+            {isGuest ? "Sign up" : "Upgrade to Premium"}
           </Button>
         </DialogFooter>
       </DialogContent>
