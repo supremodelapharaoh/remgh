@@ -1,4 +1,4 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -43,6 +43,38 @@ Deno.serve(async (req) => {
     const results = [];
     for (const reminder of reminders ?? []) {
       try {
+        // Channel enforcement at send time
+        if (reminder.channel && reminder.channel !== "email") {
+          if (reminder.is_guest || !reminder.user_id) {
+            await supabase.from("reminders").update({ status: "failed", overall_status: "failed" }).eq("id", reminder.id);
+            await supabase.from("delivery_logs").insert({
+              reminder_id: reminder.id,
+              recipient: reminder.email,
+              channel: reminder.channel,
+              status: "failed",
+              error_message: "Non-email channel not allowed for guests",
+            });
+            results.push({ id: reminder.id, status: "failed", error: "channel_not_allowed" });
+            continue;
+          }
+          const { data: planRow } = await supabase
+            .from("user_plans")
+            .select("plan")
+            .eq("user_id", reminder.user_id)
+            .maybeSingle();
+          if (!planRow || planRow.plan !== "paid") {
+            await supabase.from("reminders").update({ status: "failed", overall_status: "failed" }).eq("id", reminder.id);
+            await supabase.from("delivery_logs").insert({
+              reminder_id: reminder.id,
+              recipient: reminder.email,
+              channel: reminder.channel,
+              status: "failed",
+              error_message: "Paid plan required for SMS/WhatsApp",
+            });
+            results.push({ id: reminder.id, status: "failed", error: "plan_required" });
+            continue;
+          }
+        }
         // Get recipients for this reminder
         const { data: recipients } = await supabase
           .from("reminder_recipients")

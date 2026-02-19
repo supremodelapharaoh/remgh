@@ -2,9 +2,11 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
+import { useUserPlan } from "@/hooks/useUserPlan";
 import { getGuestId } from "@/lib/guest";
 import Turnstile from "@/components/Turnstile";
 import EmailTagInput from "@/components/EmailTagInput";
+import ChannelGateModal from "@/components/ChannelGateModal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -17,7 +19,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { format } from "date-fns";
-import { CalendarIcon, Clock, Bell, Send } from "lucide-react";
+import { CalendarIcon, Clock, Bell, Send, Mail, MessageSquare, Phone, Lock } from "lucide-react";
 import AppHeader from "@/components/AppHeader";
 
 const TIMEZONES = [
@@ -33,8 +35,31 @@ const TIMEZONES = [
   { value: "Australia/Sydney", label: "Australia/Sydney (AEST)" },
 ];
 
+const DRAFT_KEY = "reminder_draft";
+
+function saveDraft(draft: Record<string, any>) {
+  localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+}
+
+function loadDraft(): Record<string, any> | null {
+  try {
+    const raw = localStorage.getItem(DRAFT_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+function clearDraft() {
+  localStorage.removeItem(DRAFT_KEY);
+}
+
+type Channel = "email" | "sms" | "whatsapp";
+
 export default function CreateReminder() {
   const { user } = useAuth();
+  const { plan, isPaid } = useUserPlan();
   const navigate = useNavigate();
   const { toast } = useToast();
 
@@ -46,11 +71,33 @@ export default function CreateReminder() {
   const [timezone, setTimezone] = useState("Africa/Accra");
   const [repeatType, setRepeatType] = useState("none");
   const [priority, setPriority] = useState("normal");
+  const [channel, setChannel] = useState<Channel>("email");
+  const [phoneNumber, setPhoneNumber] = useState("");
   const [loading, setLoading] = useState(false);
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
   const [captchaSiteKey, setCaptchaSiteKey] = useState("");
+  const [gateModal, setGateModal] = useState<{ open: boolean; variant: "guest" | "upgrade" }>({ open: false, variant: "guest" });
 
   const isGuest = !user;
+
+  // Restore draft on mount
+  useEffect(() => {
+    const draft = loadDraft();
+    if (draft) {
+      if (draft.title) setTitle(draft.title);
+      if (draft.message) setMessage(draft.message);
+      if (draft.emails) setEmails(draft.emails);
+      if (draft.date) setDate(new Date(draft.date));
+      if (draft.time) setTime(draft.time);
+      if (draft.timezone) setTimezone(draft.timezone);
+      if (draft.repeatType) setRepeatType(draft.repeatType);
+      if (draft.priority) setPriority(draft.priority);
+      if (draft.channel) setChannel(draft.channel);
+      if (draft.phoneNumber) setPhoneNumber(draft.phoneNumber);
+      clearDraft();
+      toast({ title: "Draft restored", description: "Your reminder draft has been restored." });
+    }
+  }, []);
 
   useEffect(() => {
     if (!isGuest) return;
@@ -63,9 +110,49 @@ export default function CreateReminder() {
     if (user?.email && emails.length === 0) setEmails([user.email]);
   }, [user]);
 
+  const canUseChannel = (ch: Channel): boolean => {
+    if (ch === "email") return true;
+    if (isGuest) return false;
+    return isPaid;
+  };
+
+  const handleChannelSelect = (ch: Channel) => {
+    if (ch === "email") {
+      setChannel("email");
+      return;
+    }
+    if (isGuest) {
+      setGateModal({ open: true, variant: "guest" });
+      return;
+    }
+    if (!isPaid) {
+      setGateModal({ open: true, variant: "upgrade" });
+      return;
+    }
+    setChannel(ch);
+  };
+
+  const handleGateAction = () => {
+    setGateModal({ open: false, variant: gateModal.variant });
+    if (gateModal.variant === "guest") {
+      // Save draft before redirecting
+      saveDraft({
+        title, message, emails, date: date?.toISOString(), time, timezone, repeatType, priority, channel: "email", phoneNumber,
+      });
+      navigate("/auth");
+    } else {
+      navigate("/upgrade");
+    }
+  };
+
   const handleSchedule = async () => {
     if (!title || emails.length === 0 || !date || !time) {
       toast({ title: "Missing fields", description: "Please fill in all required fields.", variant: "destructive" });
+      return;
+    }
+
+    if ((channel === "sms" || channel === "whatsapp") && !phoneNumber.trim()) {
+      toast({ title: "Phone required", description: "Please enter a phone number for SMS/WhatsApp delivery.", variant: "destructive" });
       return;
     }
 
@@ -89,6 +176,8 @@ export default function CreateReminder() {
           timezone,
           repeat_type: repeatType,
           priority,
+          channel,
+          phone_number: (channel === "sms" || channel === "whatsapp") ? phoneNumber.trim() : undefined,
           guest_id: isGuest ? getGuestId() : undefined,
           captcha_token: isGuest ? captchaToken : undefined,
         },
@@ -137,6 +226,12 @@ export default function CreateReminder() {
     }
   };
 
+  const channelOptions: { value: Channel; label: string; icon: React.ReactNode }[] = [
+    { value: "email", label: "Email", icon: <Mail className="h-4 w-4" /> },
+    { value: "sms", label: "SMS", icon: <Phone className="h-4 w-4" /> },
+    { value: "whatsapp", label: "WhatsApp", icon: <MessageSquare className="h-4 w-4" /> },
+  ];
+
   return (
     <div className="min-h-screen bg-background">
       <AppHeader />
@@ -147,7 +242,7 @@ export default function CreateReminder() {
               <Bell className="h-5 w-5 text-primary" />
               <CardTitle>Create Reminder</CardTitle>
             </div>
-            <CardDescription>We'll send an email at the scheduled time.</CardDescription>
+            <CardDescription>We'll send a notification at the scheduled time.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-5">
             {/* Title */}
@@ -161,6 +256,55 @@ export default function CreateReminder() {
               <Label htmlFor="message">Message</Label>
               <Textarea id="message" placeholder="Write your reminder message..." value={message} onChange={(e) => setMessage(e.target.value)} rows={3} />
             </div>
+
+            {/* Delivery Channel */}
+            <div className="space-y-2">
+              <Label>Delivery Channel</Label>
+              <div className="flex gap-2">
+                {channelOptions.map((opt) => {
+                  const locked = !canUseChannel(opt.value);
+                  const selected = channel === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => handleChannelSelect(opt.value)}
+                      className={cn(
+                        "flex items-center gap-2 rounded-md border px-4 py-2.5 text-sm font-medium transition-colors",
+                        selected && !locked
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "border-input bg-background text-foreground hover:bg-accent",
+                        locked && "opacity-60 cursor-pointer"
+                      )}
+                    >
+                      {opt.icon}
+                      {opt.label}
+                      {locked && <Lock className="h-3 w-3 ml-1 text-muted-foreground" />}
+                    </button>
+                  );
+                })}
+              </div>
+              {isGuest && (
+                <p className="text-xs text-muted-foreground">SMS & WhatsApp require an account. <button type="button" className="text-primary hover:underline" onClick={() => setGateModal({ open: true, variant: "guest" })}>Sign up</button></p>
+              )}
+              {!isGuest && !isPaid && (
+                <p className="text-xs text-muted-foreground">SMS & WhatsApp available on paid plan. <button type="button" className="text-primary hover:underline" onClick={() => navigate("/upgrade")}>Upgrade</button></p>
+              )}
+            </div>
+
+            {/* Phone number (only for sms/whatsapp) */}
+            {(channel === "sms" || channel === "whatsapp") && (
+              <div className="space-y-2">
+                <Label htmlFor="phone">Phone Number *</Label>
+                <Input
+                  id="phone"
+                  type="tel"
+                  placeholder="+1234567890"
+                  value={phoneNumber}
+                  onChange={(e) => setPhoneNumber(e.target.value)}
+                />
+              </div>
+            )}
 
             {/* Recipients */}
             <div className="space-y-2">
@@ -251,6 +395,13 @@ export default function CreateReminder() {
           </CardContent>
         </Card>
       </main>
+
+      <ChannelGateModal
+        open={gateModal.open}
+        onClose={() => setGateModal({ ...gateModal, open: false })}
+        variant={gateModal.variant}
+        onAction={handleGateAction}
+      />
     </div>
   );
 }
