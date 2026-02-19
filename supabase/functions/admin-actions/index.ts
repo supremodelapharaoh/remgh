@@ -90,7 +90,7 @@ Deno.serve(async (req) => {
         if (error) throw error;
 
         const { data: roles } = await adminClient.from("user_roles").select("user_id, role");
-        const { data: profiles } = await adminClient.from("profiles").select("id, display_name, email");
+        const { data: profiles } = await adminClient.from("profiles").select("id, full_name, email, phone_number");
         const { data: plans } = await adminClient.from("user_plans").select("user_id, plan");
         const { data: statuses } = await adminClient.from("user_status").select("user_id, is_disabled");
 
@@ -102,7 +102,8 @@ Deno.serve(async (req) => {
           return {
             id: u.id,
             email: u.email,
-            display_name: profile?.display_name,
+            full_name: profile?.full_name ?? null,
+            phone_number: profile?.phone_number ?? null,
             roles: userRoles,
             plan: userPlan?.plan ?? "free",
             is_disabled: userStatus?.is_disabled ?? false,

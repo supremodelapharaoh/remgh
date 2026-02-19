@@ -17,7 +17,8 @@ import { format } from "date-fns";
 type UserRow = {
   id: string;
   email: string;
-  display_name: string | null;
+  full_name: string | null;
+  phone_number: string | null;
   roles: string[];
   plan: string;
   is_disabled: boolean;
@@ -59,7 +60,7 @@ export default function UsersRoles() {
 
   const filtered = useMemo(() => {
     return users.filter((u) => {
-      if (search && !u.email.toLowerCase().includes(search.toLowerCase()) && !(u.display_name?.toLowerCase().includes(search.toLowerCase()))) return false;
+      if (search && !u.email.toLowerCase().includes(search.toLowerCase()) && !(u.full_name?.toLowerCase().includes(search.toLowerCase()))) return false;
       if (filterConfirmed === "confirmed" && !u.email_confirmed_at) return false;
       if (filterConfirmed === "unconfirmed" && u.email_confirmed_at) return false;
       if (filterPlan !== "all" && u.plan !== filterPlan) return false;
