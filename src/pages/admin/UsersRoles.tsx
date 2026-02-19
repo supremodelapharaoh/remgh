@@ -1,5 +1,5 @@
 import { useEffect, useState, useMemo } from "react";
-import { Users, Search, CheckCircle, Ban, KeyRound, Crown, Eye, RotateCcw } from "lucide-react";
+import { Users, Search, CheckCircle, Ban, KeyRound, Crown, Eye, RotateCcw, ExternalLink } from "lucide-react";
 import { adminAction } from "@/lib/useAdminAction";
 import { useImpersonation } from "@/lib/impersonation";
 import { supabase } from "@/integrations/supabase/client";
@@ -284,6 +284,10 @@ export default function UsersRoles() {
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
+                          <DropdownMenuItem onClick={() => navigate(`/admin/users/${u.id}`)}>
+                            <ExternalLink className="h-4 w-4 mr-2" /> View Details
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
                           {!u.email_confirmed_at && (
                             <DropdownMenuItem onClick={() => handleConfirmEmail(u)}>
                               <CheckCircle className="h-4 w-4 mr-2" /> Confirm Email

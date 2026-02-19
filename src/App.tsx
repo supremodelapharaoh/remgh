@@ -15,6 +15,7 @@ import AdminLayout from "./pages/admin/AdminLayout";
 import Dashboard from "./pages/admin/Dashboard";
 import AdminReminders from "./pages/admin/AdminReminders";
 import UsersRoles from "./pages/admin/UsersRoles";
+import UserDetail from "./pages/admin/UserDetail";
 import EmailSettings from "./pages/admin/EmailSettings";
 import Templates from "./pages/admin/Templates";
 import Logs from "./pages/admin/Logs";
@@ -44,6 +45,7 @@ const App = () => (
                 <Route index element={<Dashboard />} />
                 <Route path="reminders" element={<AdminReminders />} />
                 <Route path="users" element={<UsersRoles />} />
+                <Route path="users/:userId" element={<UserDetail />} />
                 <Route path="email" element={<EmailSettings />} />
                 <Route path="templates" element={<Templates />} />
                 <Route path="logs" element={<Logs />} />
