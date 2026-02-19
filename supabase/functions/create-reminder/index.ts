@@ -1,4 +1,4 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -16,7 +16,7 @@ Deno.serve(async (req) => {
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
     const body = await req.json();
-    const { title, message, emails, email, scheduled_datetime, timezone, repeat_type, priority, guest_id, captcha_token } = body;
+    const { title, message, emails, email, scheduled_datetime, timezone, repeat_type, priority, guest_id, captcha_token, channel, phone_number } = body;
 
     // Support both single email (backward compat) and multiple emails
     const recipientEmails: string[] = [];
@@ -57,6 +57,38 @@ Deno.serve(async (req) => {
       if (user) {
         userId = user.id;
         isGuest = false;
+      }
+    }
+
+    const selectedChannel = channel || "email";
+
+    // Channel gating: non-email channels require auth + paid plan
+    if (selectedChannel !== "email") {
+      if (isGuest) {
+        return new Response(JSON.stringify({ error: "SMS and WhatsApp reminders require an account." }), {
+          status: 403,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      // Check paid plan
+      const { data: planRow } = await supabase
+        .from("user_plans")
+        .select("plan")
+        .eq("user_id", userId!)
+        .maybeSingle();
+
+      if (!planRow || planRow.plan !== "paid") {
+        return new Response(JSON.stringify({ error: "SMS and WhatsApp reminders require a paid plan. Please upgrade." }), {
+          status: 403,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      if (!phone_number) {
+        return new Response(JSON.stringify({ error: "Phone number is required for SMS/WhatsApp reminders." }), {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
       }
     }
 
@@ -117,7 +149,7 @@ Deno.serve(async (req) => {
       }
     }
 
-    // Insert reminder (use first email for backward compat)
+    // Insert reminder
     const { data, error } = await supabase.from("reminders").insert({
       user_id: userId,
       guest_id: isGuest ? guest_id : null,
@@ -130,6 +162,8 @@ Deno.serve(async (req) => {
       repeat_type: repeat_type || "none",
       priority: priority || "normal",
       overall_status: "scheduled",
+      channel: selectedChannel,
+      phone_number: phone_number || null,
     }).select().single();
 
     if (error) throw error;

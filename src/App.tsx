@@ -19,6 +19,7 @@ import Logs from "./pages/admin/Logs";
 import GuestControls from "./pages/admin/GuestControls";
 import Diagnostics from "./pages/admin/Diagnostics";
 import Integrations from "./pages/admin/Integrations";
+import Upgrade from "./pages/Upgrade";
 
 const queryClient = new QueryClient();
 
@@ -34,6 +35,7 @@ const App = () => (
             <Route path="/" element={<CreateReminder />} />
             <Route path="/reminders" element={<Reminders />} />
             <Route path="/success" element={<Success />} />
+            <Route path="/upgrade" element={<Upgrade />} />
             <Route path="/admin" element={<AdminLayout />}>
               <Route index element={<Dashboard />} />
               <Route path="reminders" element={<AdminReminders />} />
