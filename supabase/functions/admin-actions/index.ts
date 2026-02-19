@@ -338,6 +338,84 @@ Deno.serve(async (req) => {
         return json({ success: true });
       }
 
+      // ── Get user details ──
+      case "get_user_details": {
+        const { user_id: duid } = params;
+        if (!duid) throw new Error("user_id required");
+
+        const { data: targetUser, error: tuErr } = await adminClient.auth.admin.getUserById(duid);
+        if (tuErr || !targetUser?.user) throw new Error("User not found");
+
+        const { data: profile } = await adminClient.from("profiles").select("*").eq("id", duid).maybeSingle();
+        const { data: plan } = await adminClient.from("user_plans").select("*").eq("user_id", duid).maybeSingle();
+        const { data: status } = await adminClient.from("user_status").select("*").eq("user_id", duid).maybeSingle();
+        const { data: roles } = await adminClient.from("user_roles").select("role").eq("user_id", duid);
+        const { data: reminders } = await adminClient
+          .from("reminders")
+          .select("*")
+          .eq("user_id", duid)
+          .order("created_at", { ascending: false })
+          .limit(200);
+        const { data: deliveryLogs } = await adminClient
+          .from("delivery_logs")
+          .select("*")
+          .in("reminder_id", (reminders ?? []).map((r: any) => r.id))
+          .order("created_at", { ascending: false })
+          .limit(200);
+        const { data: auditLogs } = await adminClient
+          .from("audit_logs")
+          .select("*")
+          .eq("target", duid)
+          .order("created_at", { ascending: false })
+          .limit(100);
+
+        return json({
+          auth: {
+            id: targetUser.user.id,
+            email: targetUser.user.email,
+            email_confirmed_at: targetUser.user.email_confirmed_at,
+            created_at: targetUser.user.created_at,
+            last_sign_in_at: targetUser.user.last_sign_in_at,
+          },
+          profile: profile ?? null,
+          plan: plan?.plan ?? "free",
+          is_disabled: status?.is_disabled ?? false,
+          disabled_at: status?.disabled_at ?? null,
+          roles: roles?.map((r: any) => r.role) ?? [],
+          reminders: reminders ?? [],
+          delivery_logs: deliveryLogs ?? [],
+          audit_logs: auditLogs ?? [],
+        });
+      }
+
+      // ── Update user profile (admin) ──
+      case "update_user_profile": {
+        const { user_id: upuid, full_name, phone_number } = params;
+        if (!upuid) throw new Error("user_id required");
+
+        const updates: Record<string, any> = {};
+        if (full_name !== undefined) updates.full_name = full_name;
+        if (phone_number !== undefined) {
+          // Check uniqueness
+          const { data: existing } = await adminClient
+            .from("profiles")
+            .select("id")
+            .eq("phone_number", phone_number)
+            .neq("id", upuid)
+            .maybeSingle();
+          if (existing) throw new Error("Phone number already in use by another user");
+          updates.phone_number = phone_number;
+        }
+
+        if (Object.keys(updates).length > 0) {
+          updates.updated_at = new Date().toISOString();
+          const { error } = await adminClient.from("profiles").update(updates).eq("id", upuid);
+          if (error) throw error;
+          await auditLog(adminClient, user.id, "update_user_profile", upuid, updates);
+        }
+        return json({ success: true });
+      }
+
       default:
         return json({ error: `Unknown action: ${action}` }, 400);
     }
