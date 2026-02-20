@@ -97,19 +97,15 @@ Deno.serve(async (req) => {
       branded: branded !== false, // default branded for admin test
     });
 
-    // Send via Arkesel
-    const smsRes = await fetch("https://sms.arkesel.com/sms/api?action=send-sms", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "api-key": apiKeyRow.value,
-      },
-      body: JSON.stringify({
-        sender: settings.sms_sender_id || "RemGH",
-        message: smsText,
-        recipients: [normalizedPhone],
-      }),
-    });
+    // Send via Arkesel (GET with query params)
+    const smsUrl = new URL("https://sms.arkesel.com/sms/api");
+    smsUrl.searchParams.set("action", "send-sms");
+    smsUrl.searchParams.set("api_key", apiKeyRow.value);
+    smsUrl.searchParams.set("to", normalizedPhone);
+    smsUrl.searchParams.set("from", settings.sms_sender_id || "RemGH");
+    smsUrl.searchParams.set("sms", smsText);
+
+    const smsRes = await fetch(smsUrl.toString(), { method: "GET" });
 
     const providerResponse = await smsRes.text();
     const success = smsRes.ok;

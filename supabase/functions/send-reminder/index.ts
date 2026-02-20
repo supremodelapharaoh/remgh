@@ -213,18 +213,14 @@ Deno.serve(async (req) => {
                     smsLines.push(`Time: ${scheduledStr}`);
                     const smsFallbackText = smsLines.join("\n");
 
-                    const smsRes = await fetch("https://sms.arkesel.com/sms/api?action=send-sms", {
-                      method: "POST",
-                      headers: {
-                        "Content-Type": "application/json",
-                        "api-key": arkeselSecret.value,
-                      },
-                      body: JSON.stringify({
-                        sender: appSettings?.sms_sender_id || "RemGH",
-                        message: smsFallbackText,
-                        recipients: [reminder.phone_number],
-                      }),
-                    });
+                    const smsUrl = new URL("https://sms.arkesel.com/sms/api");
+                    smsUrl.searchParams.set("action", "send-sms");
+                    smsUrl.searchParams.set("api_key", arkeselSecret.value);
+                    smsUrl.searchParams.set("to", reminder.phone_number);
+                    smsUrl.searchParams.set("from", appSettings?.sms_sender_id || "RemGH");
+                    smsUrl.searchParams.set("sms", smsFallbackText);
+
+                    const smsRes = await fetch(smsUrl.toString(), { method: "GET" });
 
                     const smsData = await smsRes.text();
                     await supabase.from("delivery_logs").insert({
