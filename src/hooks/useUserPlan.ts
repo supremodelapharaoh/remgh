@@ -72,15 +72,28 @@ export function useUserPlan() {
       return;
     }
 
+    // Check subscriptions first, fall back to user_plans
     supabase
-      .from("user_plans")
-      .select("plan")
+      .from("subscriptions")
+      .select("status, plan")
       .eq("user_id", user.id)
       .maybeSingle()
-      .then(({ data }) => {
-        const p = data?.plan as string;
-        setPlan(p === "premium" ? "premium" : "free");
-        setLoading(false);
+      .then(({ data: subRow }) => {
+        if (subRow?.status === "active" && subRow?.plan === "premium") {
+          setPlan("premium");
+          setLoading(false);
+        } else {
+          supabase
+            .from("user_plans")
+            .select("plan")
+            .eq("user_id", user.id)
+            .maybeSingle()
+            .then(({ data }) => {
+              const p = data?.plan as string;
+              setPlan(p === "premium" ? "premium" : "free");
+              setLoading(false);
+            });
+        }
       });
   }, [user]);
 
