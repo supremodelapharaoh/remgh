@@ -204,7 +204,16 @@ Deno.serve(async (req) => {
                       .eq("id", 1)
                       .maybeSingle();
 
-                    const smsRes = await fetch("https://sms.arkesel.com/api/v2/sms/send", {
+                    // Build formatted SMS text
+                    const smsBranded = !isPremium;
+                    const smsLines: string[] = [];
+                    if (smsBranded) smsLines.push("RemGH Reminder:");
+                    if (reminder.title) smsLines.push(reminder.title);
+                    smsLines.push(reminder.message || "This is your scheduled reminder.");
+                    smsLines.push(`Time: ${scheduledStr}`);
+                    const smsFallbackText = smsLines.join("\n");
+
+                    const smsRes = await fetch("https://sms.arkesel.com/sms/api?action=send-sms", {
                       method: "POST",
                       headers: {
                         "Content-Type": "application/json",
@@ -212,18 +221,18 @@ Deno.serve(async (req) => {
                       },
                       body: JSON.stringify({
                         sender: appSettings?.sms_sender_id || "RemGH",
-                        message: `Reminder: ${reminder.title}\n${reminder.message || "This is your scheduled reminder."}`,
+                        message: smsFallbackText,
                         recipients: [reminder.phone_number],
                       }),
                     });
 
-                    const smsData = await smsRes.json();
+                    const smsData = await smsRes.text();
                     await supabase.from("delivery_logs").insert({
                       reminder_id: reminder.id,
                       recipient: reminder.phone_number,
                       channel: "sms",
                       status: smsRes.ok ? "sent" : "failed",
-                      provider_response: JSON.stringify(smsData).slice(0, 500),
+                      provider_response: JSON.stringify({ sms_text: smsFallbackText, arkesel_response: smsData }).slice(0, 1000),
                       error_message: smsRes.ok ? null : "SMS fallback attempt",
                     });
 

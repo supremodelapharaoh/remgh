@@ -281,6 +281,18 @@ export default function CreateReminder() {
             <div className="space-y-2">
               <Label htmlFor="message">Message</Label>
               <Textarea id="message" placeholder="Write your reminder message..." value={message} onChange={(e) => setMessage(e.target.value)} rows={3} />
+              {(channel === "sms" || channel === "whatsapp") && (() => {
+                const brandingLine = isPremium ? "" : "RemGH Reminder:\n";
+                const preview = `${brandingLine}${title ? title + "\n" : ""}${message}\nTime: (scheduled time)`;
+                const charCount = preview.length;
+                const segments = Math.ceil(charCount / 160) || 1;
+                return (
+                  <p className={cn("text-xs", charCount > 160 ? "text-destructive" : "text-muted-foreground")}>
+                    {charCount} characters · {segments} SMS segment{segments > 1 ? "s" : ""}
+                    {charCount > 160 && " ⚠ Multi-segment SMS"}
+                  </p>
+                );
+              })()}
             </div>
 
             {/* Delivery Channel */}

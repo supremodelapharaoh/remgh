@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Settings, Key, Save, Loader2, CreditCard, ExternalLink } from "lucide-react";
+import { Settings, Key, Save, Loader2, CreditCard, ExternalLink, MessageSquare } from "lucide-react";
 import { adminAction } from "@/lib/useAdminAction";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Separator } from "@/components/ui/separator";
@@ -270,7 +271,10 @@ export default function Integrations() {
           </CardContent>
         </Card>
 
-        {/* Section C: Paystack Test */}
+        {/* Section C: Test SMS */}
+        <SmsTestPanel />
+
+        {/* Section D: Paystack Test */}
         <PaystackTestPanel />
       </div>
 
@@ -302,6 +306,140 @@ export default function Integrations() {
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+function SmsTestPanel() {
+  const { toast } = useToast();
+  const [phone, setPhone] = useState("");
+  const [subject, setSubject] = useState("Test Reminder");
+  const [smsMessage, setSmsMessage] = useState("This is a test SMS from RemGH.");
+  const [useCurrentTime, setUseCurrentTime] = useState(true);
+  const [timeValue, setTimeValue] = useState("");
+  const [branded, setBranded] = useState(true);
+  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState<any>(null);
+
+  const baseUrl = import.meta.env.VITE_SUPABASE_URL;
+
+  async function handleSend() {
+    if (!phone.trim() || !smsMessage.trim()) {
+      toast({ title: "Missing fields", description: "Phone number and message are required.", variant: "destructive" });
+      return;
+    }
+    setLoading(true);
+    setResult(null);
+    try {
+      const token = (await supabase.auth.getSession()).data.session?.access_token;
+      const res = await fetch(`${baseUrl}/functions/v1/admin-test-sms`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          phone_number: phone.trim(),
+          subject: subject.trim() || undefined,
+          message: smsMessage.trim(),
+          time: useCurrentTime ? undefined : timeValue || undefined,
+          branded,
+        }),
+      });
+      const data = await res.json();
+      setResult(data);
+      if (data.success) {
+        toast({ title: "SMS sent", description: `Delivered to ${data.phone}` });
+      } else {
+        toast({ title: "SMS failed", description: data.error || "Unknown error", variant: "destructive" });
+      }
+    } catch (err: any) {
+      toast({ title: "Error", description: err.message, variant: "destructive" });
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  // SMS preview
+  const previewLines: string[] = [];
+  if (branded) previewLines.push("RemGH Reminder:");
+  if (subject.trim()) previewLines.push(subject.trim());
+  previewLines.push(smsMessage || "(message)");
+  previewLines.push(`Time: ${useCurrentTime ? "(current time)" : timeValue || "(not set)"}`);
+  const previewText = previewLines.join("\n");
+  const charCount = previewText.length;
+  const segments = Math.ceil(charCount / 160) || 1;
+
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex items-center gap-2">
+          <MessageSquare className="h-4 w-4 text-primary" />
+          <CardTitle className="text-base">Test SMS</CardTitle>
+        </div>
+        <CardDescription>Send a test SMS via Arkesel to verify your integration.</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="space-y-1">
+          <Label htmlFor="sms-phone">Phone Number *</Label>
+          <Input id="sms-phone" placeholder="0241234567 or +233241234567" value={phone} onChange={(e) => setPhone(e.target.value)} />
+        </div>
+
+        <div className="space-y-1">
+          <Label htmlFor="sms-subject">Subject</Label>
+          <Input id="sms-subject" value={subject} onChange={(e) => setSubject(e.target.value)} />
+        </div>
+
+        <div className="space-y-1">
+          <Label htmlFor="sms-msg">Message *</Label>
+          <Textarea id="sms-msg" value={smsMessage} onChange={(e) => setSmsMessage(e.target.value)} rows={3} />
+        </div>
+
+        <div className="flex items-center justify-between">
+          <Label htmlFor="sms-current-time">Use current time</Label>
+          <Switch id="sms-current-time" checked={useCurrentTime} onCheckedChange={setUseCurrentTime} />
+        </div>
+
+        {!useCurrentTime && (
+          <div className="space-y-1">
+            <Label htmlFor="sms-time">Time</Label>
+            <Input id="sms-time" type="datetime-local" value={timeValue} onChange={(e) => setTimeValue(e.target.value)} />
+          </div>
+        )}
+
+        <div className="flex items-center justify-between">
+          <Label htmlFor="sms-branded">Include branding line</Label>
+          <Switch id="sms-branded" checked={branded} onCheckedChange={setBranded} />
+        </div>
+
+        {/* Preview */}
+        <div className="space-y-1">
+          <Label>SMS Preview</Label>
+          <pre className="bg-muted rounded p-3 text-xs whitespace-pre-wrap">{previewText}</pre>
+          <p className={`text-xs ${charCount > 160 ? "text-destructive" : "text-muted-foreground"}`}>
+            {charCount} characters · {segments} segment{segments > 1 ? "s" : ""}
+            {charCount > 160 && " ⚠ Multi-segment"}
+          </p>
+        </div>
+
+        <Button onClick={handleSend} disabled={loading || !phone.trim() || !smsMessage.trim()}>
+          {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <MessageSquare className="mr-2 h-4 w-4" />}
+          {loading ? "Sending..." : "Send Test SMS"}
+        </Button>
+
+        {result && (
+          <>
+            <Separator />
+            <div className="space-y-1">
+              <Label>Response</Label>
+              <Badge variant={result.success ? "default" : "destructive"}>{result.success ? "Sent" : "Failed"}</Badge>
+              <pre className="bg-muted rounded p-3 text-xs overflow-auto max-h-48 whitespace-pre-wrap mt-2">
+                {JSON.stringify(result, null, 2)}
+              </pre>
+            </div>
+          </>
+        )}
+      </CardContent>
+    </Card>
   );
 }
 
