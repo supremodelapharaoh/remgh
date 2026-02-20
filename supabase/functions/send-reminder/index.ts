@@ -57,15 +57,24 @@ Deno.serve(async (req) => {
           }
         }
 
-        // Determine plan for branding/fallback
+        // Determine plan for branding/fallback — check subscriptions first
         let planType: "guest" | "free" | "premium" = "guest";
         if (!reminder.is_guest && reminder.user_id) {
-          const { data: planRow } = await supabase
-            .from("user_plans")
-            .select("plan")
+          const { data: subRow } = await supabase
+            .from("subscriptions")
+            .select("status, plan")
             .eq("user_id", reminder.user_id)
             .maybeSingle();
-          planType = planRow?.plan === "premium" ? "premium" : "free";
+          if (subRow?.status === "active" && subRow?.plan === "premium") {
+            planType = "premium";
+          } else {
+            const { data: planRow } = await supabase
+              .from("user_plans")
+              .select("plan")
+              .eq("user_id", reminder.user_id)
+              .maybeSingle();
+            planType = planRow?.plan === "premium" ? "premium" : "free";
+          }
         }
 
         const isPremium = planType === "premium";

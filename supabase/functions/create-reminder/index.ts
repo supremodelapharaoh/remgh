@@ -75,13 +75,22 @@ Deno.serve(async (req) => {
         userId = user.id;
         isGuest = false;
 
-        // Get plan
-        const { data: planRow } = await supabase
-          .from("user_plans")
-          .select("plan")
+        // Get plan — check subscriptions first, fall back to user_plans
+        const { data: subRow } = await supabase
+          .from("subscriptions")
+          .select("status, plan")
           .eq("user_id", userId)
           .maybeSingle();
-        planType = planRow?.plan === "premium" ? "premium" : "free";
+        if (subRow?.status === "active" && subRow?.plan === "premium") {
+          planType = "premium";
+        } else {
+          const { data: planRow } = await supabase
+            .from("user_plans")
+            .select("plan")
+            .eq("user_id", userId)
+            .maybeSingle();
+          planType = planRow?.plan === "premium" ? "premium" : "free";
+        }
       }
     }
 

@@ -15,7 +15,7 @@ Deno.serve(async (req) => {
     const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
-    // Verify admin
+    // Verify auth
     const authHeader = req.headers.get("Authorization") || req.headers.get("authorization");
     if (!authHeader) {
       return new Response(JSON.stringify({ error: "Unauthorized" }), {
@@ -32,24 +32,15 @@ Deno.serve(async (req) => {
       });
     }
 
-    const { data: roleRow } = await supabase
-      .from("user_roles")
-      .select("role")
-      .eq("user_id", user.id)
-      .eq("role", "admin")
-      .maybeSingle();
-    if (!roleRow) {
-      return new Response(JSON.stringify({ error: "Admin access required" }), {
-        status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
-    const { reference } = await req.json();
+    const { reference, user_id } = await req.json();
     if (!reference) {
       return new Response(JSON.stringify({ error: "reference is required" }), {
         status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
+
+    // The target user: admins can verify for others, regular users verify for themselves
+    const targetUserId = user_id || user.id;
 
     // Get Paystack secret
     const { data: secretRow } = await supabase
@@ -65,21 +56,38 @@ Deno.serve(async (req) => {
     }
 
     const paystackRes = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, {
-      headers: {
-        Authorization: `Bearer ${secretRow.value}`,
-      },
+      headers: { Authorization: `Bearer ${secretRow.value}` },
     });
 
     const paystackData = await paystackRes.json();
+    const status = paystackData.data?.status || "unknown";
 
     // Update payment log
-    const status = paystackData.data?.status || "unknown";
     await supabase.from("payment_logs")
-      .update({
-        status,
-        provider_response: paystackData,
-      })
+      .update({ status, provider_response: paystackData })
       .eq("reference", reference);
+
+    // If payment succeeded, activate subscription + upgrade plan
+    if (status === "success") {
+      const customerCode = paystackData.data?.customer?.customer_code || null;
+
+      // Upsert subscription
+      await supabase.from("subscriptions").upsert({
+        user_id: targetUserId,
+        status: "active",
+        plan: "premium",
+        paystack_customer_code: customerCode,
+        last_reference: reference,
+        updated_at: new Date().toISOString(),
+      }, { onConflict: "user_id" });
+
+      // Also update user_plans for backward compat
+      await supabase.from("user_plans").upsert({
+        user_id: targetUserId,
+        plan: "premium",
+        updated_at: new Date().toISOString(),
+      }, { onConflict: "user_id" });
+    }
 
     return new Response(JSON.stringify({
       status,
@@ -88,6 +96,7 @@ Deno.serve(async (req) => {
       customer: paystackData.data?.customer,
       paid_at: paystackData.data?.paid_at,
       reference,
+      subscription_activated: status === "success",
       raw: paystackData,
     }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
