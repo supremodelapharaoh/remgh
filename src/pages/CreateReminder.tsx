@@ -21,7 +21,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { format } from "date-fns";
-import { CalendarIcon, Clock, Bell, Send, Mail, MessageSquare, Phone, Lock, Sparkles } from "lucide-react";
+import { CalendarIcon, Clock, Bell, Send, Mail, MessageSquare, Phone, Lock, Sparkles, Wallet, AlertTriangle } from "lucide-react";
 import AppHeader from "@/components/AppHeader";
 
 const TIMEZONES = [
@@ -79,6 +79,7 @@ export default function CreateReminder() {
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
   const [captchaSiteKey, setCaptchaSiteKey] = useState("");
   const [gateModal, setGateModal] = useState<{ open: boolean; variant: "guest" | "upgrade" }>({ open: false, variant: "guest" });
+  const [walletBalance, setWalletBalance] = useState<number | null>(null);
 
   // Restore draft on mount
   useEffect(() => {
@@ -108,6 +109,13 @@ export default function CreateReminder() {
 
   useEffect(() => {
     if (user?.email && emails.length === 0) setEmails([user.email]);
+  }, [user]);
+
+  // Load wallet balance for SMS cost display
+  useEffect(() => {
+    if (!user) return;
+    supabase.from("user_wallets").select("balance").eq("user_id", user.id).maybeSingle()
+      .then(({ data }) => setWalletBalance(data?.balance ?? 0));
   }, [user]);
 
   // Force recurring off for guests
@@ -285,12 +293,26 @@ export default function CreateReminder() {
                 const brandingLine = isPremium ? "" : "RemGH Reminder:\n";
                 const preview = `${brandingLine}${title ? title + "\n" : ""}${message}\nTime: (scheduled time)`;
                 const charCount = preview.length;
-                const segments = Math.ceil(charCount / 160) || 1;
+                const segments = Math.ceil(charCount / 120) || 1;
+                const recipientCount = emails.length || 1;
+                const totalCredits = segments * recipientCount;
+                const hasEnough = walletBalance !== null && walletBalance >= totalCredits;
                 return (
-                  <p className={cn("text-xs", charCount > 160 ? "text-destructive" : "text-muted-foreground")}>
-                    {charCount} characters · {segments} SMS segment{segments > 1 ? "s" : ""}
-                    {charCount > 160 && " ⚠ Multi-segment SMS"}
-                  </p>
+                  <div className="space-y-1">
+                    <p className={cn("text-xs", charCount > 120 ? "text-destructive" : "text-muted-foreground")}>
+                      {charCount} characters · {segments} segment{segments > 1 ? "s" : ""} · {recipientCount} recipient{recipientCount > 1 ? "s" : ""} · <strong>{totalCredits} credit{totalCredits > 1 ? "s" : ""}</strong>
+                      {walletBalance !== null && <span className="ml-1">(balance: {walletBalance})</span>}
+                    </p>
+                    {walletBalance !== null && !hasEnough && (
+                      <Alert className="border-destructive/50 bg-destructive/5 py-2">
+                        <AlertTriangle className="h-3 w-3 text-destructive" />
+                        <AlertDescription className="text-xs flex items-center justify-between">
+                          <span>Insufficient credits. Need {totalCredits}, have {walletBalance}.</span>
+                          <Button size="sm" variant="outline" className="ml-2 h-6 text-xs" onClick={() => navigate("/wallet")}>Top Up</Button>
+                        </AlertDescription>
+                      </Alert>
+                    )}
+                  </div>
                 );
               })()}
             </div>

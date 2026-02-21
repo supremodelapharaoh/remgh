@@ -124,6 +124,56 @@ Deno.serve(async (req) => {
           timeStyle: "short",
         });
 
+        // ── Wallet credit check & deduction for SMS/WhatsApp ──
+        let creditsDeducted = 0;
+        const isSmsChannel = reminder.channel === "sms" || reminder.channel === "whatsapp";
+        if (isSmsChannel && isPremium && reminder.user_id) {
+          // Build SMS text to calculate segments
+          const smsBranded = !isPremium;
+          const smsPreviewLines: string[] = [];
+          if (smsBranded) smsPreviewLines.push("RemGH Reminder:");
+          if (reminder.title) smsPreviewLines.push(reminder.title);
+          smsPreviewLines.push(reminder.message || "This is your scheduled reminder.");
+          smsPreviewLines.push(`Time: ${scheduledStr}`);
+          const smsText = smsPreviewLines.join("\n");
+          const segments = Math.ceil(smsText.length / 120) || 1;
+          const creditsRequired = segments * recipientList.length;
+
+          // Check wallet balance
+          const { data: wallet } = await supabase
+            .from("user_wallets")
+            .select("balance")
+            .eq("user_id", reminder.user_id)
+            .maybeSingle();
+
+          const currentBalance = wallet?.balance ?? 0;
+          if (currentBalance < creditsRequired) {
+            await supabase.from("reminders").update({ status: "failed", overall_status: "failed" }).eq("id", reminder.id);
+            await supabase.from("delivery_logs").insert({
+              reminder_id: reminder.id,
+              recipient: reminder.email,
+              channel: reminder.channel,
+              status: "failed",
+              error_message: `Insufficient credits: need ${creditsRequired}, have ${currentBalance}`,
+            });
+            results.push({ id: reminder.id, status: "failed", error: "insufficient_credits" });
+            continue;
+          }
+
+          // Deduct credits
+          await supabase.from("user_wallets")
+            .update({ balance: currentBalance - creditsRequired, updated_at: new Date().toISOString() })
+            .eq("user_id", reminder.user_id);
+          await supabase.from("wallet_transactions").insert({
+            user_id: reminder.user_id,
+            type: "sms_deduction",
+            amount: -creditsRequired,
+            reference: reminder.id,
+            metadata: { segments, recipients: recipientList.length, channel: reminder.channel },
+          });
+          creditsDeducted = creditsRequired;
+        }
+
         let sentCount = 0;
         let failedCount = 0;
 
@@ -281,6 +331,25 @@ Deno.serve(async (req) => {
         let overallStatus = "sent";
         if (sentCount === 0 && failedCount > 0) overallStatus = "failed";
         else if (sentCount > 0 && failedCount > 0) overallStatus = "partial_failed";
+
+        // If all SMS failed, refund credits
+        if (isSmsChannel && creditsDeducted > 0 && sentCount === 0) {
+          const { data: walletNow } = await supabase
+            .from("user_wallets")
+            .select("balance")
+            .eq("user_id", reminder.user_id!)
+            .maybeSingle();
+          await supabase.from("user_wallets")
+            .update({ balance: (walletNow?.balance ?? 0) + creditsDeducted, updated_at: new Date().toISOString() })
+            .eq("user_id", reminder.user_id!);
+          await supabase.from("wallet_transactions").insert({
+            user_id: reminder.user_id!,
+            type: "refund",
+            amount: creditsDeducted,
+            reference: reminder.id,
+            metadata: { reason: "SMS send failed", channel: reminder.channel },
+          });
+        }
 
         await supabase.from("reminders").update({
           status: overallStatus === "sent" ? "sent" : "failed",
