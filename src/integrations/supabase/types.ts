@@ -245,7 +245,9 @@ export type Database = {
         Row: {
           channel: string
           created_at: string
+          delivery_channels: string[]
           email: string
+          email_recipients: string[] | null
           guest_id: string | null
           id: string
           is_guest: boolean
@@ -253,8 +255,15 @@ export type Database = {
           overall_status: string
           phone_number: string | null
           priority: string
+          rejection_reason: string | null
           repeat_type: string
+          reviewed_at: string | null
+          reviewed_by: string | null
           scheduled_datetime: string
+          sms_char_count: number | null
+          sms_estimated_credits: number | null
+          sms_recipients: string[] | null
+          sms_segments: number | null
           status: string
           timezone: string
           title: string
@@ -264,7 +273,9 @@ export type Database = {
         Insert: {
           channel?: string
           created_at?: string
+          delivery_channels?: string[]
           email: string
+          email_recipients?: string[] | null
           guest_id?: string | null
           id?: string
           is_guest?: boolean
@@ -272,8 +283,15 @@ export type Database = {
           overall_status?: string
           phone_number?: string | null
           priority?: string
+          rejection_reason?: string | null
           repeat_type?: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
           scheduled_datetime: string
+          sms_char_count?: number | null
+          sms_estimated_credits?: number | null
+          sms_recipients?: string[] | null
+          sms_segments?: number | null
           status?: string
           timezone?: string
           title: string
@@ -283,7 +301,9 @@ export type Database = {
         Update: {
           channel?: string
           created_at?: string
+          delivery_channels?: string[]
           email?: string
+          email_recipients?: string[] | null
           guest_id?: string | null
           id?: string
           is_guest?: boolean
@@ -291,8 +311,15 @@ export type Database = {
           overall_status?: string
           phone_number?: string | null
           priority?: string
+          rejection_reason?: string | null
           repeat_type?: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
           scheduled_datetime?: string
+          sms_char_count?: number | null
+          sms_estimated_credits?: number | null
+          sms_recipients?: string[] | null
+          sms_segments?: number | null
           status?: string
           timezone?: string
           title?: string

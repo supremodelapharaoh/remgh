@@ -132,8 +132,9 @@ function WalletContent() {
           <WalletIcon className="h-6 w-6 text-primary" />
           <CardTitle className="text-lg">Your Wallet</CardTitle>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-2">
           <p className="text-4xl font-bold">{balance ?? 0} <span className="text-base font-normal text-muted-foreground">credits</span></p>
+          <p className="text-xs text-muted-foreground">SMS credits are deducted only when an approved reminder is sent successfully. Rejected reminders are not charged.</p>
         </CardContent>
       </Card>
 

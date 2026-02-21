@@ -5,7 +5,6 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-// Plan limits (server-side source of truth)
 const PLAN_LIMITS = {
   guest: { maxDaily: 2, maxActive: 5, maxRecipients: 1, allowRecurring: false, allowSms: false },
   free: { maxDaily: 10, maxActive: Infinity, maxRecipients: 3, allowRecurring: true, allowSms: false },
@@ -38,29 +37,65 @@ Deno.serve(async (req) => {
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
     const body = await req.json();
-    const { title, message, emails, email, scheduled_datetime, timezone, repeat_type, priority, guest_id, captcha_token, channel, phone_number } = body;
+    const {
+      title, message, scheduled_datetime, timezone, repeat_type, priority,
+      guest_id, captcha_token,
+      delivery_channels, // string[] e.g. ["email","sms"]
+      email_recipients,  // string[]
+      sms_recipients,    // string[] (raw phone numbers)
+      // Legacy fields kept for backward compat
+      emails, email, channel, phone_number,
+    } = body;
 
-    // Support both single email and multiple emails
-    const recipientEmails: string[] = [];
-    if (emails && Array.isArray(emails) && emails.length > 0) {
-      recipientEmails.push(...emails);
+    // Resolve delivery channels (support legacy single-channel)
+    const channels: string[] = Array.isArray(delivery_channels) && delivery_channels.length > 0
+      ? delivery_channels
+      : channel && channel !== "email" ? [channel] : ["email"];
+
+    // Resolve email recipients
+    const emailRecipients: string[] = [];
+    if (Array.isArray(email_recipients) && email_recipients.length > 0) {
+      emailRecipients.push(...email_recipients);
+    } else if (Array.isArray(emails) && emails.length > 0) {
+      emailRecipients.push(...emails);
     } else if (email) {
-      recipientEmails.push(email);
+      emailRecipients.push(email);
     }
 
-    if (!title || recipientEmails.length === 0 || !scheduled_datetime) {
-      return err("Missing required fields: title, email(s), scheduled_datetime", 400);
+    // Resolve SMS recipients
+    const smsRecipientsRaw: string[] = Array.isArray(sms_recipients) ? sms_recipients : [];
+    if (!smsRecipientsRaw.length && phone_number) smsRecipientsRaw.push(phone_number);
+
+    const hasSms = channels.includes("sms") || channels.includes("whatsapp");
+    const hasEmail = channels.includes("email");
+
+    if (!title || !scheduled_datetime) {
+      return err("Missing required fields: title, scheduled_datetime", 400);
+    }
+    if (hasEmail && emailRecipients.length === 0) {
+      return err("Email channel selected but no email recipients provided.", 400);
     }
 
-    // Validate all emails
+    // Validate emails
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    for (const e of recipientEmails) {
-      if (!emailRegex.test(e.trim())) {
-        return err(`Invalid email: ${e}`, 400);
+    for (const e of emailRecipients) {
+      if (!emailRegex.test(e.trim())) return err(`Invalid email: ${e}`, 400);
+    }
+
+    // Normalize SMS recipients
+    const normalizedSmsRecipients: string[] = [];
+    if (hasSms) {
+      if (smsRecipientsRaw.length === 0) {
+        return err("SMS channel selected but no SMS recipients provided.", 400);
+      }
+      for (const raw of smsRecipientsRaw) {
+        const n = normalizeGhanaPhone(raw.trim());
+        if (!n) return err(`Invalid phone number: ${raw}. Use 024XXXXXXX, +233XXXXXXXXX, or 233XXXXXXXXX.`, 400);
+        normalizedSmsRecipients.push(n);
       }
     }
 
-    // Check auth
+    // Auth
     const authHeader = req.headers.get("Authorization");
     let userId: string | null = null;
     let isGuest = true;
@@ -74,85 +109,54 @@ Deno.serve(async (req) => {
       if (user) {
         userId = user.id;
         isGuest = false;
-
-        // Get plan — check subscriptions first, fall back to user_plans
         const { data: subRow } = await supabase
-          .from("subscriptions")
-          .select("status, plan")
-          .eq("user_id", userId)
-          .maybeSingle();
+          .from("subscriptions").select("status, plan").eq("user_id", userId).maybeSingle();
         if (subRow?.status === "active" && subRow?.plan === "premium") {
           planType = "premium";
         } else {
           const { data: planRow } = await supabase
-            .from("user_plans")
-            .select("plan")
-            .eq("user_id", userId)
-            .maybeSingle();
+            .from("user_plans").select("plan").eq("user_id", userId).maybeSingle();
           planType = planRow?.plan === "premium" ? "premium" : "free";
         }
       }
     }
 
     const limits = PLAN_LIMITS[planType];
-    const selectedChannel = channel || "email";
 
     // --- ENFORCE PLAN LIMITS ---
 
-    // 1. Channel restrictions
-    if (selectedChannel !== "email" && !limits.allowSms) {
-      if (isGuest) {
-        return err("Create an account to unlock SMS & WhatsApp reminders.", 403);
-      }
+    // SMS channel gating
+    if (hasSms && !limits.allowSms) {
+      if (isGuest) return err("Create an account to unlock SMS & WhatsApp reminders.", 403);
       return err("Upgrade to Premium to unlock SMS & WhatsApp reminders.", 403);
     }
 
-    // 2. Recurring restrictions
+    // Recurring restrictions
     if (repeat_type && repeat_type !== "none" && !limits.allowRecurring) {
       return err("Recurring reminders require an account. Sign up to unlock this feature.", 403);
     }
 
-    // 3. Recipient limit
-    if (recipientEmails.length > limits.maxRecipients) {
-      if (isGuest) {
-        return err(`Guests can send to max ${limits.maxRecipients} recipient. Sign up for more.`, 403);
-      }
-      return err(`Your plan allows max ${limits.maxRecipients} recipients per reminder. Upgrade to Premium for unlimited.`, 403);
+    // Recipient limits (apply to email recipients)
+    if (hasEmail && emailRecipients.length > limits.maxRecipients) {
+      if (isGuest) return err(`Guests can send to max ${limits.maxRecipients} recipient. Sign up for more.`, 403);
+      return err(`Your plan allows max ${limits.maxRecipients} email recipients. Upgrade to Premium for unlimited.`, 403);
     }
 
-    // 4. For authenticated users, verify profile has phone_number for SMS channels
-    if (!isGuest && userId && selectedChannel !== "email") {
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("phone_number")
-        .eq("id", userId)
-        .maybeSingle();
-
-      const hasPhone = profile?.phone_number && !profile.phone_number.startsWith("unknown_");
-      if (!hasPhone) {
-        return err("Add a phone number to your profile to continue.", 400);
-      }
+    // SMS cost estimation
+    let smsCharCount: number | null = null;
+    let smsSegments: number | null = null;
+    let smsEstimatedCredits: number | null = null;
+    if (hasSms) {
+      const brandingLine = planType !== "premium" ? "RemGH Reminder:\n" : "";
+      const preview = `${brandingLine}${title ? title + "\n" : ""}${message || ""}\nTime: (scheduled time)`;
+      smsCharCount = preview.length;
+      smsSegments = Math.ceil(smsCharCount / 120) || 1;
+      smsEstimatedCredits = smsSegments * normalizedSmsRecipients.length;
     }
 
-    // 5. Phone number validation for SMS/WhatsApp
-    let normalizedPhone: string | null = null;
-    if (selectedChannel !== "email") {
-      if (!phone_number) {
-        return err("Phone number is required for SMS/WhatsApp reminders.", 400);
-      }
-      normalizedPhone = normalizeGhanaPhone(phone_number);
-      if (!normalizedPhone) {
-        return err("Invalid phone number format. Use 024XXXXXXX, +233XXXXXXXXX, or 233XXXXXXXXX.", 400);
-      }
-    } else if (phone_number) {
-      normalizedPhone = normalizeGhanaPhone(phone_number);
-    }
-
-    // Guest: verify captcha + enforce limits
+    // Guest captcha + limits
     if (isGuest) {
-      if (!captcha_token) {
-        return err("Captcha verification required for guests.", 400);
-      }
+      if (!captcha_token) return err("Captcha verification required for guests.", 400);
 
       const turnstileSecret = Deno.env.get("TURNSTILE_SECRET_KEY");
       if (turnstileSecret) {
@@ -162,64 +166,39 @@ Deno.serve(async (req) => {
           body: new URLSearchParams({ secret: turnstileSecret, response: captcha_token }),
         });
         const cfData = await cfRes.json();
-        if (!cfData.success) {
-          return err("Captcha verification failed. Please try again.", 400);
-        }
+        if (!cfData.success) return err("Captcha verification failed. Please try again.", 400);
       }
 
-      if (!guest_id) {
-        return err("Guest ID is required.", 400);
-      }
+      if (!guest_id) return err("Guest ID is required.", 400);
 
-      // 6. Daily limit for guests
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      const tomorrow = new Date(today);
-      tomorrow.setDate(tomorrow.getDate() + 1);
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const tomorrow = new Date(today); tomorrow.setDate(tomorrow.getDate() + 1);
 
-      const { count: dailyCount, error: countErr } = await supabase
-        .from("reminders")
-        .select("*", { count: "exact", head: true })
+      const { count: dailyCount } = await supabase
+        .from("reminders").select("*", { count: "exact", head: true })
         .eq("guest_id", guest_id)
-        .gte("created_at", today.toISOString())
-        .lt("created_at", tomorrow.toISOString());
+        .gte("created_at", today.toISOString()).lt("created_at", tomorrow.toISOString());
+      if ((dailyCount ?? 0) >= limits.maxDaily) return err(`Daily limit reached (${limits.maxDaily} reminders/day for guests). Sign up for more!`, 429);
 
-      if (countErr) throw countErr;
-
-      if ((dailyCount ?? 0) >= limits.maxDaily) {
-        return err(`Daily limit reached (${limits.maxDaily} reminders/day for guests). Sign up for more!`, 429);
-      }
-
-      // 7. Active reminders limit for guests
       const { count: activeCount } = await supabase
-        .from("reminders")
-        .select("*", { count: "exact", head: true })
-        .eq("guest_id", guest_id)
-        .in("overall_status", ["scheduled"]);
-
-      if ((activeCount ?? 0) >= limits.maxActive) {
-        return err(`Active reminders limit reached (max ${limits.maxActive} for guests). Sign up for unlimited!`, 429);
-      }
+        .from("reminders").select("*", { count: "exact", head: true })
+        .eq("guest_id", guest_id).in("overall_status", ["scheduled", "pending_approval"]);
+      if ((activeCount ?? 0) >= limits.maxActive) return err(`Active reminders limit reached (max ${limits.maxActive} for guests). Sign up for unlimited!`, 429);
     }
 
     // Free plan daily limit
     if (planType === "free" && userId) {
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      const tomorrow = new Date(today);
-      tomorrow.setDate(tomorrow.getDate() + 1);
-
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const tomorrow = new Date(today); tomorrow.setDate(tomorrow.getDate() + 1);
       const { count: dailyCount } = await supabase
-        .from("reminders")
-        .select("*", { count: "exact", head: true })
+        .from("reminders").select("*", { count: "exact", head: true })
         .eq("user_id", userId)
-        .gte("created_at", today.toISOString())
-        .lt("created_at", tomorrow.toISOString());
-
-      if ((dailyCount ?? 0) >= limits.maxDaily) {
-        return err(`Daily limit reached (${limits.maxDaily} reminders/day on free plan). Upgrade to Premium for unlimited!`, 429);
-      }
+        .gte("created_at", today.toISOString()).lt("created_at", tomorrow.toISOString());
+      if ((dailyCount ?? 0) >= limits.maxDaily) return err(`Daily limit reached (${limits.maxDaily} reminders/day on free plan). Upgrade to Premium for unlimited!`, 429);
     }
+
+    // Determine initial status: email-only goes straight to scheduled, SMS needs approval
+    const initialStatus = hasSms ? "pending_approval" : "scheduled";
 
     // Insert reminder
     const { data, error } = await supabase.from("reminders").insert({
@@ -228,29 +207,41 @@ Deno.serve(async (req) => {
       is_guest: isGuest,
       title,
       message: message || "",
-      email: recipientEmails[0],
+      email: emailRecipients[0] || "",
       scheduled_datetime,
       timezone: timezone || "Africa/Accra",
       repeat_type: repeat_type || "none",
       priority: priority || "normal",
-      overall_status: "scheduled",
-      channel: selectedChannel,
-      phone_number: normalizedPhone || null,
+      overall_status: initialStatus,
+      status: initialStatus,
+      channel: channels[0] || "email",
+      delivery_channels: channels,
+      email_recipients: hasEmail ? emailRecipients : null,
+      sms_recipients: hasSms ? normalizedSmsRecipients : null,
+      phone_number: normalizedSmsRecipients[0] || null,
+      sms_char_count: smsCharCount,
+      sms_segments: smsSegments,
+      sms_estimated_credits: smsEstimatedCredits,
     }).select().single();
 
     if (error) throw error;
 
-    // Insert recipient rows
-    const recipientRows = recipientEmails.map((e) => ({
-      reminder_id: data.id,
-      email: e.trim(),
-      status: "pending",
-    }));
+    // Insert email recipient rows
+    if (hasEmail && emailRecipients.length > 0) {
+      const recipientRows = emailRecipients.map((e) => ({
+        reminder_id: data.id,
+        email: e.trim(),
+        status: "pending",
+      }));
+      const { error: recErr } = await supabase.from("reminder_recipients").insert(recipientRows);
+      if (recErr) throw recErr;
+    }
 
-    const { error: recErr } = await supabase.from("reminder_recipients").insert(recipientRows);
-    if (recErr) throw recErr;
+    const successMessage = hasSms
+      ? "Submitted for approval. SMS credits will be deducted only after approval and successful sending."
+      : "Reminder scheduled successfully.";
 
-    return new Response(JSON.stringify({ success: true, reminder: data }), {
+    return new Response(JSON.stringify({ success: true, reminder: data, message: successMessage }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (error) {

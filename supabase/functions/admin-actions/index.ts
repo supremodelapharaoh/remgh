@@ -430,35 +430,69 @@ Deno.serve(async (req) => {
         if (!wuid || typeof amount !== "number" || amount === 0) throw new Error("user_id and non-zero amount required");
         if (!reason || typeof reason !== "string" || reason.trim().length === 0) throw new Error("reason is required");
 
-        // Get current balance
-        const { data: wallet } = await adminClient
-          .from("user_wallets")
-          .select("balance")
-          .eq("user_id", wuid)
-          .maybeSingle();
-
+        const { data: wallet } = await adminClient.from("user_wallets").select("balance").eq("user_id", wuid).maybeSingle();
         const currentBalance = wallet?.balance ?? 0;
         const newBalance = currentBalance + amount;
         if (newBalance < 0) throw new Error("Insufficient balance: adjustment would result in negative balance");
 
-        // Update balance
         await adminClient.from("user_wallets").upsert({
-          user_id: wuid,
-          balance: newBalance,
-          updated_at: new Date().toISOString(),
+          user_id: wuid, balance: newBalance, updated_at: new Date().toISOString(),
         }, { onConflict: "user_id" });
-
-        // Insert transaction
         await adminClient.from("wallet_transactions").insert({
-          user_id: wuid,
-          type: "admin_adjustment",
-          amount,
-          reference: null,
+          user_id: wuid, type: "admin_adjustment", amount, reference: null,
           metadata: { reason: reason.trim(), admin_id: user.id },
         });
-
         await auditLog(adminClient, user.id, "adjust_wallet", wuid, { amount, reason: reason.trim(), new_balance: newBalance });
         return json({ success: true, new_balance: newBalance });
+      }
+
+      // ── Moderation: get pending reminders ──
+      case "get_moderation_queue": {
+        const { data } = await adminClient
+          .from("reminders")
+          .select("id, title, message, email_recipients, sms_recipients, delivery_channels, scheduled_datetime, sms_estimated_credits, user_id, created_at, priority")
+          .eq("overall_status", "pending_approval")
+          .order("created_at", { ascending: true })
+          .limit(200);
+        return json({ reminders: data ?? [] });
+      }
+
+      // ── Moderation: approve/reject/delete ──
+      case "moderate_reminder": {
+        const { reminder_id, decision, reason: modReason } = params;
+        if (!reminder_id || !decision) throw new Error("reminder_id and decision required");
+
+        if (decision === "approve") {
+          const { error: upErr } = await adminClient.from("reminders").update({
+            overall_status: "approved",
+            status: "approved",
+            reviewed_by: user.id,
+            reviewed_at: new Date().toISOString(),
+          }).eq("id", reminder_id);
+          if (upErr) throw upErr;
+          await auditLog(adminClient, user.id, "approve_reminder", reminder_id);
+          return json({ success: true });
+        } else if (decision === "reject") {
+          const { error: upErr } = await adminClient.from("reminders").update({
+            overall_status: "rejected",
+            status: "rejected",
+            reviewed_by: user.id,
+            reviewed_at: new Date().toISOString(),
+            rejection_reason: modReason || null,
+          }).eq("id", reminder_id);
+          if (upErr) throw upErr;
+          await auditLog(adminClient, user.id, "reject_reminder", reminder_id, { reason: modReason });
+          return json({ success: true });
+        } else if (decision === "delete") {
+          // Delete recipients first
+          await adminClient.from("reminder_recipients").delete().eq("reminder_id", reminder_id);
+          const { error: delErr } = await adminClient.from("reminders").delete().eq("id", reminder_id);
+          if (delErr) throw delErr;
+          await auditLog(adminClient, user.id, "delete_moderation_reminder", reminder_id);
+          return json({ success: true });
+        } else {
+          throw new Error("Invalid decision. Use 'approve', 'reject', or 'delete'.");
+        }
       }
 
       default:
