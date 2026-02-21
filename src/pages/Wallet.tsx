@@ -1,11 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth, RequireAuth } from "@/lib/auth";
 import AppHeader from "@/components/AppHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Wallet as WalletIcon, ArrowUpCircle, ArrowDownCircle, RefreshCw, History } from "lucide-react";
+import { Wallet as WalletIcon, ArrowUpCircle, ArrowDownCircle, RefreshCw, History, CheckCircle2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
 const CREDIT_RATE_GHS = 0.20;
@@ -26,38 +26,54 @@ function WalletContent() {
   const [loading, setLoading] = useState(true);
   const [topUpGhs, setTopUpGhs] = useState("");
   const [paying, setPaying] = useState(false);
+  const [pendingRef, setPendingRef] = useState<string | null>(null);
+  const [verifying, setVerifying] = useState(false);
+
+  const loadWallet = useCallback(async () => {
+    if (!user) return;
+    const [walletRes, txRes] = await Promise.all([
+      supabase.from("user_wallets").select("balance").eq("user_id", user.id).maybeSingle(),
+      supabase.from("wallet_transactions").select("*").eq("user_id", user.id).order("created_at", { ascending: false }).limit(50),
+    ]);
+    setBalance(walletRes.data?.balance ?? 0);
+    setTransactions((txRes.data as WalletTransaction[]) ?? []);
+  }, [user]);
 
   useEffect(() => {
     if (!user) return;
-    (async () => {
-      setLoading(true);
-      const [walletRes, txRes] = await Promise.all([
-        supabase.from("user_wallets").select("balance").eq("user_id", user.id).maybeSingle(),
-        supabase.from("wallet_transactions").select("*").eq("user_id", user.id).order("created_at", { ascending: false }).limit(50),
-      ]);
-      setBalance(walletRes.data?.balance ?? 0);
-      setTransactions((txRes.data as WalletTransaction[]) ?? []);
-      setLoading(false);
-    })();
+    setLoading(true);
+    loadWallet().finally(() => setLoading(false));
+
+    // Auto-verify if returning from Paystack with reference in URL
+    const params = new URLSearchParams(window.location.search);
+    const ref = params.get("reference") || params.get("trxref");
+    if (ref) {
+      setPendingRef(ref);
+      // Clean URL
+      window.history.replaceState({}, "", window.location.pathname);
+      // Auto-verify
+      verifyPayment(ref);
+    }
   }, [user]);
 
   const estimatedCredits = topUpGhs ? Math.floor(parseFloat(topUpGhs) / CREDIT_RATE_GHS) : 0;
 
   const handleTopUp = async () => {
     const amount = parseFloat(topUpGhs);
-    if (!amount || amount <= 0 || !user?.email) {
-      toast({ title: "Enter a valid amount", variant: "destructive" });
+    if (!amount || amount < 1 || !user?.email) {
+      toast({ title: "Enter a valid amount (min GHS 1)", variant: "destructive" });
       return;
     }
     setPaying(true);
     try {
-      const { data, error } = await supabase.functions.invoke("paystack-initiate", {
-        body: { amount_ghs: amount, email: user.email },
+      const { data, error } = await supabase.functions.invoke("paystack-initiate-topup", {
+        body: { amount_ghs: amount },
       });
       if (error || !data?.authorization_url) {
         toast({ title: "Payment failed", description: data?.error || error?.message, variant: "destructive" });
         return;
       }
+      setPendingRef(data.reference);
       window.location.href = data.authorization_url;
     } catch (e: any) {
       toast({ title: "Error", description: e.message, variant: "destructive" });
@@ -66,8 +82,36 @@ function WalletContent() {
     }
   };
 
+  const verifyPayment = async (ref?: string) => {
+    const reference = ref || pendingRef;
+    if (!reference) return;
+    setVerifying(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("paystack-verify-topup", {
+        body: { reference },
+      });
+      if (error) {
+        toast({ title: "Verification failed", description: error.message, variant: "destructive" });
+        return;
+      }
+      if (data?.success) {
+        toast({ title: "Top-up successful!", description: `${data.already_credited ? "Already credited." : `+${data.credits_added} credits added.`} Balance: ${data.balance}` });
+        setBalance(data.balance);
+        setPendingRef(null);
+        await loadWallet();
+      } else {
+        toast({ title: "Payment not confirmed", description: `Status: ${data?.status || "unknown"}`, variant: "destructive" });
+      }
+    } catch (e: any) {
+      toast({ title: "Error", description: e.message, variant: "destructive" });
+    } finally {
+      setVerifying(false);
+    }
+  };
+
   const typeIcon = (type: string) => {
     if (type === "topup" || type === "refund") return <ArrowUpCircle className="h-4 w-4 text-green-600" />;
+    if (type === "topup_pending") return <RefreshCw className="h-4 w-4 text-yellow-500" />;
     if (type.includes("deduction")) return <ArrowDownCircle className="h-4 w-4 text-red-500" />;
     return <RefreshCw className="h-4 w-4 text-muted-foreground" />;
   };
@@ -92,6 +136,21 @@ function WalletContent() {
           <p className="text-4xl font-bold">{balance ?? 0} <span className="text-base font-normal text-muted-foreground">credits</span></p>
         </CardContent>
       </Card>
+
+      {/* Pending verification */}
+      {pendingRef && (
+        <Card className="border-yellow-400">
+          <CardContent className="py-4 space-y-2">
+            <p className="text-sm text-muted-foreground">Payment pending verification</p>
+            <p className="text-xs font-mono text-muted-foreground">{pendingRef}</p>
+            <Button onClick={() => verifyPayment()} disabled={verifying} className="w-full">
+              {verifying ? "Verifying…" : (
+                <span className="flex items-center gap-2"><CheckCircle2 className="h-4 w-4" /> Verify Payment</span>
+              )}
+            </Button>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Top Up */}
       <Card>
@@ -138,7 +197,7 @@ function WalletContent() {
                   <div className="flex items-center gap-2">
                     {typeIcon(tx.type)}
                     <div>
-                      <span className="font-medium capitalize">{tx.type.replace("_", " ")}</span>
+                      <span className="font-medium capitalize">{tx.type.replace(/_/g, " ")}</span>
                       {tx.reference && <span className="ml-2 text-xs text-muted-foreground">{tx.reference}</span>}
                     </div>
                   </div>
