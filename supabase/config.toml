@@ -29,3 +29,9 @@ verify_jwt = false
 
 [functions.admin-test-sms]
 verify_jwt = false
+
+[functions.paystack-initiate-topup]
+verify_jwt = false
+
+[functions.paystack-verify-topup]
+verify_jwt = false
