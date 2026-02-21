@@ -369,6 +369,13 @@ Deno.serve(async (req) => {
           .order("created_at", { ascending: false })
           .limit(100);
 
+        // Get wallet
+        const { data: wallet } = await adminClient
+          .from("user_wallets")
+          .select("balance")
+          .eq("user_id", duid)
+          .maybeSingle();
+
         return json({
           auth: {
             id: targetUser.user.id,
@@ -382,6 +389,7 @@ Deno.serve(async (req) => {
           is_disabled: status?.is_disabled ?? false,
           disabled_at: status?.disabled_at ?? null,
           roles: roles?.map((r: any) => r.role) ?? [],
+          wallet_balance: wallet?.balance ?? 0,
           reminders: reminders ?? [],
           delivery_logs: deliveryLogs ?? [],
           audit_logs: auditLogs ?? [],
@@ -414,6 +422,43 @@ Deno.serve(async (req) => {
           await auditLog(adminClient, user.id, "update_user_profile", upuid, updates);
         }
         return json({ success: true });
+      }
+
+      // ── Adjust wallet credits ──
+      case "adjust_wallet": {
+        const { user_id: wuid, amount, reason } = params;
+        if (!wuid || typeof amount !== "number" || amount === 0) throw new Error("user_id and non-zero amount required");
+        if (!reason || typeof reason !== "string" || reason.trim().length === 0) throw new Error("reason is required");
+
+        // Get current balance
+        const { data: wallet } = await adminClient
+          .from("user_wallets")
+          .select("balance")
+          .eq("user_id", wuid)
+          .maybeSingle();
+
+        const currentBalance = wallet?.balance ?? 0;
+        const newBalance = currentBalance + amount;
+        if (newBalance < 0) throw new Error("Insufficient balance: adjustment would result in negative balance");
+
+        // Update balance
+        await adminClient.from("user_wallets").upsert({
+          user_id: wuid,
+          balance: newBalance,
+          updated_at: new Date().toISOString(),
+        }, { onConflict: "user_id" });
+
+        // Insert transaction
+        await adminClient.from("wallet_transactions").insert({
+          user_id: wuid,
+          type: "admin_adjustment",
+          amount,
+          reference: null,
+          metadata: { reason: reason.trim(), admin_id: user.id },
+        });
+
+        await auditLog(adminClient, user.id, "adjust_wallet", wuid, { amount, reason: reason.trim(), new_balance: newBalance });
+        return json({ success: true, new_balance: newBalance });
       }
 
       default:

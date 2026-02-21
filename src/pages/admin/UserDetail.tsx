@@ -3,7 +3,7 @@ import { useParams, useNavigate } from "react-router-dom";
 import { adminAction } from "@/lib/useAdminAction";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
-import { ArrowLeft, CheckCircle, XCircle, Ban, Shield, Mail, Phone, User, Calendar, Crown, Clock, Edit, Save, X } from "lucide-react";
+import { ArrowLeft, CheckCircle, XCircle, Ban, Shield, Mail, Phone, User, Calendar, Crown, Clock, Edit, Save, X, Wallet, Plus, Minus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -33,6 +33,7 @@ type UserDetails = {
   is_disabled: boolean;
   disabled_at: string | null;
   roles: string[];
+  wallet_balance: number;
   reminders: any[];
   delivery_logs: any[];
   audit_logs: any[];
@@ -53,6 +54,10 @@ export default function UserDetail() {
 
   // Search/filter for reminders
   const [reminderSearch, setReminderSearch] = useState("");
+
+  // Wallet adjustment state
+  const [adjustCredits, setAdjustCredits] = useState("");
+  const [adjustReason, setAdjustReason] = useState("");
 
   const fetchDetails = async () => {
     setLoading(true);
@@ -109,7 +114,25 @@ export default function UserDetail() {
     );
   }
 
-  const { auth, profile, plan, is_disabled, roles, reminders, delivery_logs, audit_logs } = data;
+  const { auth, profile, plan, is_disabled, roles, wallet_balance, reminders, delivery_logs, audit_logs } = data;
+
+  const handleWalletAdjust = (direction: "add" | "deduct") => {
+    const credits = parseInt(adjustCredits);
+    if (!credits || credits <= 0) {
+      toast({ title: "Enter a valid number of credits", variant: "destructive" });
+      return;
+    }
+    if (!adjustReason.trim()) {
+      toast({ title: "Please provide a reason", variant: "destructive" });
+      return;
+    }
+    const amount = direction === "add" ? credits : -credits;
+    doAction(`${direction === "add" ? "Added" : "Deducted"} ${credits} credits`, async () => {
+      await adminAction("adjust_wallet", { user_id: userId, amount, reason: adjustReason.trim() });
+      setAdjustCredits("");
+      setAdjustReason("");
+    });
+  };
 
   const filteredReminders = reminders.filter((r) =>
     !reminderSearch ||
@@ -280,6 +303,54 @@ export default function UserDetail() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Wallet Card */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg flex items-center gap-2">
+            <Wallet className="h-4 w-4" /> Wallet
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="flex items-baseline gap-2">
+            <span className="text-3xl font-bold">{wallet_balance}</span>
+            <span className="text-sm text-muted-foreground">credits</span>
+          </div>
+          <Separator />
+          <div className="space-y-3">
+            <Label className="text-sm font-medium">Adjust Credits</Label>
+            <Input
+              type="number"
+              min={1}
+              placeholder="Number of credits"
+              value={adjustCredits}
+              onChange={(e) => setAdjustCredits(e.target.value)}
+            />
+            <Input
+              placeholder="Reason for adjustment"
+              value={adjustReason}
+              onChange={(e) => setAdjustReason(e.target.value)}
+            />
+            <div className="flex gap-2">
+              <Button
+                size="sm"
+                disabled={actionLoading || !adjustCredits || !adjustReason.trim()}
+                onClick={() => handleWalletAdjust("add")}
+              >
+                <Plus className="h-3 w-3 mr-1" /> Add
+              </Button>
+              <Button
+                size="sm"
+                variant="destructive"
+                disabled={actionLoading || !adjustCredits || !adjustReason.trim()}
+                onClick={() => handleWalletAdjust("deduct")}
+              >
+                <Minus className="h-3 w-3 mr-1" /> Deduct
+              </Button>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
 
       {/* Tabs */}
       <Tabs defaultValue="reminders">
