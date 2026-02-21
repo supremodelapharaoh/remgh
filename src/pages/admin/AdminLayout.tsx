@@ -9,13 +9,14 @@ import {
 } from "@/components/ui/sidebar";
 import { NavLink } from "@/components/NavLink";
 import {
-  LayoutDashboard, Bell, Users, Mail, FileText, ScrollText, Shield, ArrowLeft, Plug,
+  LayoutDashboard, Bell, Users, Mail, FileText, ScrollText, Shield, ArrowLeft, Plug, ShieldCheck,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 const adminItems = [
   { title: "Dashboard", url: "/admin", icon: LayoutDashboard },
   { title: "Reminders", url: "/admin/reminders", icon: Bell },
+  { title: "Moderation", url: "/admin/moderation", icon: ShieldCheck },
   { title: "Users & Roles", url: "/admin/users", icon: Users },
   { title: "Email Settings", url: "/admin/email", icon: Mail },
   { title: "Templates", url: "/admin/templates", icon: FileText },

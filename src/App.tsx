@@ -14,6 +14,7 @@ import NotFound from "./pages/NotFound";
 import AdminLayout from "./pages/admin/AdminLayout";
 import Dashboard from "./pages/admin/Dashboard";
 import AdminReminders from "./pages/admin/AdminReminders";
+import Moderation from "./pages/admin/Moderation";
 import UsersRoles from "./pages/admin/UsersRoles";
 import UserDetail from "./pages/admin/UserDetail";
 import EmailSettings from "./pages/admin/EmailSettings";
@@ -46,6 +47,7 @@ const App = () => (
               <Route path="/admin" element={<AdminLayout />}>
                 <Route index element={<Dashboard />} />
                 <Route path="reminders" element={<AdminReminders />} />
+                <Route path="moderation" element={<Moderation />} />
                 <Route path="users" element={<UsersRoles />} />
                 <Route path="users/:userId" element={<UserDetail />} />
                 <Route path="email" element={<EmailSettings />} />

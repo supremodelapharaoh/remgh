@@ -18,10 +18,11 @@ import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { format } from "date-fns";
-import { CalendarIcon, Clock, Bell, Send, Mail, MessageSquare, Phone, Lock, Sparkles, Wallet, AlertTriangle } from "lucide-react";
+import { CalendarIcon, Clock, Bell, Send, Mail, Phone, Lock, Sparkles, AlertTriangle } from "lucide-react";
 import AppHeader from "@/components/AppHeader";
 
 const TIMEZONES = [
@@ -57,7 +58,9 @@ function clearDraft() {
   localStorage.removeItem(DRAFT_KEY);
 }
 
-type Channel = "email" | "sms" | "whatsapp";
+function normalizePhoneDisplay(raw: string): string {
+  return raw.replace(/[\s\-()]/g, "");
+}
 
 export default function CreateReminder() {
   const { user } = useAuth();
@@ -67,14 +70,16 @@ export default function CreateReminder() {
 
   const [title, setTitle] = useState("");
   const [message, setMessage] = useState("");
-  const [emails, setEmails] = useState<string[]>(user?.email ? [user.email] : []);
+  const [emailRecipients, setEmailRecipients] = useState<string[]>(user?.email ? [user.email] : []);
+  const [smsRecipients, setSmsRecipients] = useState<string[]>([]);
+  const [smsInput, setSmsInput] = useState("");
   const [date, setDate] = useState<Date>();
   const [time, setTime] = useState("09:00");
   const [timezone, setTimezone] = useState("Africa/Accra");
   const [repeatType, setRepeatType] = useState("none");
   const [priority, setPriority] = useState("normal");
-  const [channel, setChannel] = useState<Channel>("email");
-  const [phoneNumber, setPhoneNumber] = useState("");
+  const [channelEmail, setChannelEmail] = useState(true);
+  const [channelSms, setChannelSms] = useState(false);
   const [loading, setLoading] = useState(false);
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
   const [captchaSiteKey, setCaptchaSiteKey] = useState("");
@@ -87,14 +92,15 @@ export default function CreateReminder() {
     if (draft) {
       if (draft.title) setTitle(draft.title);
       if (draft.message) setMessage(draft.message);
-      if (draft.emails) setEmails(draft.emails);
+      if (draft.emailRecipients) setEmailRecipients(draft.emailRecipients);
+      if (draft.smsRecipients) setSmsRecipients(draft.smsRecipients);
       if (draft.date) setDate(new Date(draft.date));
       if (draft.time) setTime(draft.time);
       if (draft.timezone) setTimezone(draft.timezone);
       if (draft.repeatType) setRepeatType(draft.repeatType);
       if (draft.priority) setPriority(draft.priority);
-      if (draft.channel) setChannel(draft.channel);
-      if (draft.phoneNumber) setPhoneNumber(draft.phoneNumber);
+      if (draft.channelEmail !== undefined) setChannelEmail(draft.channelEmail);
+      if (draft.channelSms !== undefined) setChannelSms(draft.channelSms);
       clearDraft();
       toast({ title: "Draft restored", description: "Your reminder draft has been restored." });
     }
@@ -108,67 +114,82 @@ export default function CreateReminder() {
   }, [isGuest]);
 
   useEffect(() => {
-    if (user?.email && emails.length === 0) setEmails([user.email]);
+    if (user?.email && emailRecipients.length === 0) setEmailRecipients([user.email]);
   }, [user]);
 
-  // Load wallet balance for SMS cost display
   useEffect(() => {
     if (!user) return;
     supabase.from("user_wallets").select("balance").eq("user_id", user.id).maybeSingle()
       .then(({ data }) => setWalletBalance(data?.balance ?? 0));
   }, [user]);
 
-  // Force recurring off for guests
   useEffect(() => {
-    if (!limits.allowRecurring && repeatType !== "none") {
-      setRepeatType("none");
-    }
+    if (!limits.allowRecurring && repeatType !== "none") setRepeatType("none");
   }, [limits.allowRecurring]);
 
-  const canUseChannel = (ch: Channel): boolean => {
-    if (ch === "email") return true;
-    return limits.allowSms;
-  };
-
-  const handleChannelSelect = (ch: Channel) => {
-    if (ch === "email") {
-      setChannel("email");
-      return;
+  const handleSmsToggle = (checked: boolean) => {
+    if (checked) {
+      if (isGuest) { setGateModal({ open: true, variant: "guest" }); return; }
+      if (!isPremium) { setGateModal({ open: true, variant: "upgrade" }); return; }
     }
-    if (isGuest) {
-      setGateModal({ open: true, variant: "guest" });
-      return;
-    }
-    if (!isPremium) {
-      setGateModal({ open: true, variant: "upgrade" });
-      return;
-    }
-    setChannel(ch);
+    setChannelSms(checked);
   };
 
   const handleGateAction = () => {
     setGateModal({ open: false, variant: gateModal.variant });
     if (gateModal.variant === "guest") {
-      saveDraft({
-        title, message, emails, date: date?.toISOString(), time, timezone, repeatType, priority, channel: "email", phoneNumber,
-      });
+      saveDraft({ title, message, emailRecipients, smsRecipients, date: date?.toISOString(), time, timezone, repeatType, priority, channelEmail, channelSms: false });
       navigate("/auth");
     } else {
       navigate("/upgrade");
     }
   };
 
+  const addSmsRecipient = () => {
+    const trimmed = smsInput.trim();
+    if (!trimmed) return;
+    const phones = trimmed.split(",").map(p => p.trim()).filter(Boolean);
+    const newRecipients = [...smsRecipients];
+    for (const p of phones) {
+      const normalized = normalizePhoneDisplay(p);
+      if (normalized && !newRecipients.includes(normalized)) newRecipients.push(normalized);
+    }
+    setSmsRecipients(newRecipients);
+    setSmsInput("");
+  };
+
+  const removeSmsRecipient = (idx: number) => {
+    setSmsRecipients(prev => prev.filter((_, i) => i !== idx));
+  };
+
+  // SMS cost calc
+  const smsCharCount = (() => {
+    if (!channelSms) return 0;
+    const brandingLine = isPremium ? "" : "RemGH Reminder:\n";
+    const preview = `${brandingLine}${title ? title + "\n" : ""}${message}\nTime: (scheduled time)`;
+    return preview.length;
+  })();
+  const smsSegments = Math.ceil(smsCharCount / 120) || 1;
+  const smsEstimatedCredits = smsSegments * (smsRecipients.length || 1);
+  const hasEnoughCredits = walletBalance !== null && walletBalance >= smsEstimatedCredits;
+
   const handleSchedule = async () => {
-    if (!title || emails.length === 0 || !date || !time) {
-      toast({ title: "Missing fields", description: "Please fill in all required fields.", variant: "destructive" });
+    if (!channelEmail && !channelSms) {
+      toast({ title: "No channel", description: "Select at least one delivery channel.", variant: "destructive" });
       return;
     }
-
-    if ((channel === "sms" || channel === "whatsapp") && !phoneNumber.trim()) {
-      toast({ title: "Phone required", description: "Please enter a phone number for SMS/WhatsApp delivery.", variant: "destructive" });
+    if (!title || !date || !time) {
+      toast({ title: "Missing fields", description: "Please fill in title, date, and time.", variant: "destructive" });
       return;
     }
-
+    if (channelEmail && emailRecipients.length === 0) {
+      toast({ title: "Missing email recipients", description: "Add at least one email recipient.", variant: "destructive" });
+      return;
+    }
+    if (channelSms && smsRecipients.length === 0) {
+      toast({ title: "Missing SMS recipients", description: "Add at least one phone number.", variant: "destructive" });
+      return;
+    }
     if (isGuest && !captchaToken) {
       toast({ title: "Captcha required", description: "Please complete the captcha verification.", variant: "destructive" });
       return;
@@ -179,18 +200,22 @@ export default function CreateReminder() {
     const scheduledDate = new Date(date);
     scheduledDate.setHours(hours, minutes, 0, 0);
 
+    const channels: string[] = [];
+    if (channelEmail) channels.push("email");
+    if (channelSms) channels.push("sms");
+
     try {
       const res = await supabase.functions.invoke("create-reminder", {
         body: {
           title,
           message,
-          emails,
+          delivery_channels: channels,
+          email_recipients: channelEmail ? emailRecipients : [],
+          sms_recipients: channelSms ? smsRecipients : [],
           scheduled_datetime: scheduledDate.toISOString(),
           timezone,
           repeat_type: repeatType,
           priority,
-          channel,
-          phone_number: (channel === "sms" || channel === "whatsapp") ? phoneNumber.trim() : undefined,
           guest_id: isGuest ? getGuestId() : undefined,
           captcha_token: isGuest ? captchaToken : undefined,
         },
@@ -203,7 +228,11 @@ export default function CreateReminder() {
         return;
       }
 
-      navigate("/success", { state: { title, scheduledDate: scheduledDate.toISOString() } });
+      const successMsg = channelSms
+        ? "Submitted for approval. SMS credits will be deducted only after approval and successful sending."
+        : undefined;
+
+      navigate("/success", { state: { title, scheduledDate: scheduledDate.toISOString(), pendingApproval: channelSms, successMessage: successMsg } });
     } catch (err: any) {
       toast({ title: "Error", description: err.message || "Could not create reminder.", variant: "destructive" });
     }
@@ -211,7 +240,7 @@ export default function CreateReminder() {
   };
 
   const handleTestEmail = async () => {
-    if (emails.length === 0) {
+    if (emailRecipients.length === 0) {
       toast({ title: "Missing email", description: "Please add at least one email address.", variant: "destructive" });
       return;
     }
@@ -221,41 +250,31 @@ export default function CreateReminder() {
     }
     try {
       const res = await supabase.functions.invoke("send-test-email", {
-        body: { emails, title, message, is_guest: isGuest, captcha_token: isGuest ? captchaToken : undefined },
+        body: { emails: emailRecipients, title, message, is_guest: isGuest, captcha_token: isGuest ? captchaToken : undefined },
       });
       if (res.error) throw res.error;
-      if (res.data?.error) {
-        toast({ title: "Email failed", description: res.data.error, variant: "destructive" });
-        return;
-      }
+      if (res.data?.error) { toast({ title: "Email failed", description: res.data.error, variant: "destructive" }); return; }
       const failedCount = res.data?.results?.filter((r: any) => r.status === "failed").length ?? 0;
       if (failedCount > 0) {
         toast({ title: "Partial success", description: `${failedCount} email(s) failed to send.`, variant: "destructive" });
       } else {
-        toast({ title: "Test sent!", description: `Sent to ${emails.length} recipient(s). Check inbox.` });
+        toast({ title: "Test sent!", description: `Sent to ${emailRecipients.length} recipient(s). Check inbox.` });
       }
     } catch (err: any) {
       toast({ title: "Error", description: err.message || "Could not send test email.", variant: "destructive" });
     }
   };
 
-  const channelOptions: { value: Channel; label: string; icon: React.ReactNode }[] = [
-    { value: "email", label: "Email", icon: <Mail className="h-4 w-4" /> },
-    { value: "sms", label: "SMS", icon: <Phone className="h-4 w-4" /> },
-    { value: "whatsapp", label: "WhatsApp", icon: <MessageSquare className="h-4 w-4" /> },
-  ];
-
   const upgradeBanner = isGuest
     ? { text: "Sign up to unlock recurring reminders, SMS & more recipients.", action: "Sign Up Free", href: "/auth" }
     : plan === "free"
-    ? { text: "Upgrade to Premium for SMS, WhatsApp, unlimited reminders & recipients.", action: "Upgrade", href: "/upgrade" }
+    ? { text: "Upgrade to Premium for SMS, unlimited reminders & recipients.", action: "Upgrade", href: "/upgrade" }
     : null;
 
   return (
     <div className="min-h-screen bg-background">
       <AppHeader />
       <main className="mx-auto max-w-lg px-4 py-8">
-        {/* Upgrade banner */}
         {upgradeBanner && (
           <Alert className="mb-4 border-primary/20 bg-primary/5">
             <Sparkles className="h-4 w-4 text-primary" />
@@ -289,93 +308,90 @@ export default function CreateReminder() {
             <div className="space-y-2">
               <Label htmlFor="message">Message</Label>
               <Textarea id="message" placeholder="Write your reminder message..." value={message} onChange={(e) => setMessage(e.target.value)} rows={3} />
-              {(channel === "sms" || channel === "whatsapp") && (() => {
-                const brandingLine = isPremium ? "" : "RemGH Reminder:\n";
-                const preview = `${brandingLine}${title ? title + "\n" : ""}${message}\nTime: (scheduled time)`;
-                const charCount = preview.length;
-                const segments = Math.ceil(charCount / 120) || 1;
-                const recipientCount = emails.length || 1;
-                const totalCredits = segments * recipientCount;
-                const hasEnough = walletBalance !== null && walletBalance >= totalCredits;
-                return (
-                  <div className="space-y-1">
-                    <p className={cn("text-xs", charCount > 120 ? "text-destructive" : "text-muted-foreground")}>
-                      {charCount} characters · {segments} segment{segments > 1 ? "s" : ""} · {recipientCount} recipient{recipientCount > 1 ? "s" : ""} · <strong>{totalCredits} credit{totalCredits > 1 ? "s" : ""}</strong>
-                      {walletBalance !== null && <span className="ml-1">(balance: {walletBalance})</span>}
-                    </p>
-                    {walletBalance !== null && !hasEnough && (
-                      <Alert className="border-destructive/50 bg-destructive/5 py-2">
-                        <AlertTriangle className="h-3 w-3 text-destructive" />
-                        <AlertDescription className="text-xs flex items-center justify-between">
-                          <span>Insufficient credits. Need {totalCredits}, have {walletBalance}.</span>
-                          <Button size="sm" variant="outline" className="ml-2 h-6 text-xs" onClick={() => navigate("/wallet")}>Top Up</Button>
-                        </AlertDescription>
-                      </Alert>
-                    )}
-                  </div>
-                );
-              })()}
             </div>
 
-            {/* Delivery Channel */}
-            <div className="space-y-2">
-              <Label>Delivery Channel</Label>
-              <div className="flex gap-2">
-                {channelOptions.map((opt) => {
-                  const locked = !canUseChannel(opt.value);
-                  const selected = channel === opt.value;
-                  return (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      onClick={() => handleChannelSelect(opt.value)}
-                      className={cn(
-                        "flex items-center gap-2 rounded-md border px-4 py-2.5 text-sm font-medium transition-colors",
-                        selected && !locked
-                          ? "border-primary bg-primary text-primary-foreground"
-                          : "border-input bg-background text-foreground hover:bg-accent",
-                        locked && "opacity-60 cursor-pointer"
-                      )}
-                    >
-                      {opt.icon}
-                      {opt.label}
-                      {locked && <Lock className="h-3 w-3 ml-1 text-muted-foreground" />}
-                    </button>
-                  );
-                })}
+            {/* Delivery Channels */}
+            <div className="space-y-3">
+              <Label>Delivery Channels *</Label>
+              <div className="flex gap-4">
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <Checkbox checked={channelEmail} onCheckedChange={(v) => setChannelEmail(!!v)} />
+                  <Mail className="h-4 w-4" />
+                  <span className="text-sm font-medium">Email</span>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer" onClick={(e) => {
+                  if (!isPremium && !channelSms) { e.preventDefault(); handleSmsToggle(true); }
+                }}>
+                  <Checkbox
+                    checked={channelSms}
+                    onCheckedChange={(v) => handleSmsToggle(!!v)}
+                    disabled={false}
+                  />
+                  <Phone className="h-4 w-4" />
+                  <span className="text-sm font-medium">SMS</span>
+                  {!isPremium && <Lock className="h-3 w-3 text-muted-foreground" />}
+                </label>
               </div>
               {isGuest && (
-                <p className="text-xs text-muted-foreground">SMS & WhatsApp require an account. <button type="button" className="text-primary hover:underline" onClick={() => setGateModal({ open: true, variant: "guest" })}>Sign up</button></p>
+                <p className="text-xs text-muted-foreground">SMS requires an account. <button type="button" className="text-primary hover:underline" onClick={() => setGateModal({ open: true, variant: "guest" })}>Sign up</button></p>
               )}
               {!isGuest && !isPremium && (
-                <p className="text-xs text-muted-foreground">SMS & WhatsApp available on Premium plan. <button type="button" className="text-primary hover:underline" onClick={() => navigate("/upgrade")}>Upgrade</button></p>
+                <p className="text-xs text-muted-foreground">SMS available on Premium plan. <button type="button" className="text-primary hover:underline" onClick={() => navigate("/upgrade")}>Upgrade</button></p>
               )}
             </div>
 
-            {/* Phone number (only for sms/whatsapp) */}
-            {(channel === "sms" || channel === "whatsapp") && (
+            {/* Email Recipients */}
+            {channelEmail && (
               <div className="space-y-2">
-                <Label htmlFor="phone">Phone Number *</Label>
-                <Input
-                  id="phone"
-                  type="tel"
-                  placeholder="0241234567"
-                  value={phoneNumber}
-                  onChange={(e) => setPhoneNumber(e.target.value)}
-                />
+                <Label>Email Recipients * {limits.maxRecipients !== Infinity && <span className="text-muted-foreground font-normal">(max {limits.maxRecipients})</span>}</Label>
+                <EmailTagInput emails={emailRecipients} onChange={setEmailRecipients} placeholder="recipient@example.com" maxRecipients={limits.maxRecipients} />
               </div>
             )}
 
-            {/* Recipients */}
-            <div className="space-y-2">
-              <Label>Recipients * {limits.maxRecipients !== Infinity && <span className="text-muted-foreground font-normal">(max {limits.maxRecipients})</span>}</Label>
-              <EmailTagInput
-                emails={emails}
-                onChange={setEmails}
-                placeholder="recipient@example.com"
-                maxRecipients={limits.maxRecipients}
-              />
-            </div>
+            {/* SMS Recipients */}
+            {channelSms && (
+              <div className="space-y-2">
+                <Label>SMS Recipients *</Label>
+                <div className="flex gap-2">
+                  <Input
+                    placeholder="024XXXXXXX"
+                    value={smsInput}
+                    onChange={(e) => setSmsInput(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addSmsRecipient(); } }}
+                  />
+                  <Button type="button" variant="outline" size="sm" onClick={addSmsRecipient}>Add</Button>
+                </div>
+                {smsRecipients.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {smsRecipients.map((p, i) => (
+                      <span key={i} className="inline-flex items-center gap-1 rounded-full bg-secondary px-3 py-1 text-xs font-medium">
+                        {p}
+                        <button type="button" className="text-muted-foreground hover:text-foreground" onClick={() => removeSmsRecipient(i)}>×</button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+                {/* SMS Cost Display */}
+                <div className="space-y-1">
+                  <p className={cn("text-xs", smsCharCount > 120 ? "text-destructive" : "text-muted-foreground")}>
+                    {smsCharCount} chars · {smsSegments} segment{smsSegments > 1 ? "s" : ""} · {smsRecipients.length || 1} recipient{(smsRecipients.length || 1) > 1 ? "s" : ""} · <strong>{smsEstimatedCredits} credit{smsEstimatedCredits > 1 ? "s" : ""}</strong>
+                    {walletBalance !== null && <span className="ml-1">(balance: {walletBalance})</span>}
+                  </p>
+                  <p className="text-xs text-muted-foreground italic">
+                    Estimated cost (charged only after approval & successful send): {smsEstimatedCredits} credits
+                  </p>
+                  {walletBalance !== null && !hasEnoughCredits && (
+                    <Alert className="border-destructive/50 bg-destructive/5 py-2">
+                      <AlertTriangle className="h-3 w-3 text-destructive" />
+                      <AlertDescription className="text-xs flex items-center justify-between">
+                        <span>Insufficient credits. Need {smsEstimatedCredits}, have {walletBalance}.</span>
+                        <Button size="sm" variant="outline" className="ml-2 h-6 text-xs" onClick={() => navigate("/wallet")}>Top Up</Button>
+                      </AlertDescription>
+                    </Alert>
+                  )}
+                </div>
+              </div>
+            )}
 
             {/* Date & Time */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -432,14 +448,12 @@ export default function CreateReminder() {
                   </SelectContent>
                 </Select>
               ) : (
-                <div>
-                  <p className="text-sm text-muted-foreground py-2 px-3 border rounded-md bg-muted/50">
-                    Recurring reminders require {isGuest ? "an account" : "a Premium plan"}.{" "}
-                    <button type="button" className="text-primary hover:underline" onClick={() => navigate(isGuest ? "/auth" : "/upgrade")}>
-                      {isGuest ? "Sign up" : "Upgrade"}
-                    </button>
-                  </p>
-                </div>
+                <p className="text-sm text-muted-foreground py-2 px-3 border rounded-md bg-muted/50">
+                  Recurring reminders require {isGuest ? "an account" : "a Premium plan"}.{" "}
+                  <button type="button" className="text-primary hover:underline" onClick={() => navigate(isGuest ? "/auth" : "/upgrade")}>
+                    {isGuest ? "Sign up" : "Upgrade"}
+                  </button>
+                </p>
               )}
             </div>
 
@@ -472,11 +486,13 @@ export default function CreateReminder() {
             <div className="flex gap-3 pt-2">
               <Button onClick={handleSchedule} disabled={loading} className="flex-1">
                 <Send className="mr-2 h-4 w-4" />
-                {loading ? "Scheduling..." : "Schedule Reminder"}
+                {loading ? "Submitting..." : channelSms ? "Submit for Approval" : "Schedule Reminder"}
               </Button>
-              <Button variant="outline" onClick={handleTestEmail}>
-                Test Email
-              </Button>
+              {channelEmail && (
+                <Button variant="outline" onClick={handleTestEmail}>
+                  Test Email
+                </Button>
+              )}
             </div>
           </CardContent>
         </Card>
