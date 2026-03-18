@@ -152,6 +152,8 @@ export default function AdminReminders() {
       case "scheduled": return "secondary";
       case "partial_failed": return "outline";
       case "pending": return "secondary";
+      case "acknowledged": return "default";
+      case "completed": return "default";
       default: return "outline";
     }
   };
