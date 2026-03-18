@@ -25,6 +25,7 @@ import Diagnostics from "./pages/admin/Diagnostics";
 import Integrations from "./pages/admin/Integrations";
 import Upgrade from "./pages/Upgrade";
 import Wallet from "./pages/Wallet";
+import RsvpAction from "./pages/RsvpAction";
 
 const queryClient = new QueryClient();
 
@@ -44,6 +45,8 @@ const App = () => (
               <Route path="/success" element={<Success />} />
               <Route path="/upgrade" element={<Upgrade />} />
               <Route path="/wallet" element={<Wallet />} />
+              <Route path="/rsvp/acknowledge" element={<RsvpAction />} />
+              <Route path="/rsvp/complete" element={<RsvpAction />} />
               <Route path="/admin" element={<AdminLayout />}>
                 <Route index element={<Dashboard />} />
                 <Route path="reminders" element={<AdminReminders />} />

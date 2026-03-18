@@ -197,39 +197,92 @@ export type Database = {
         }
         Relationships: []
       }
+      recipient_actions: {
+        Row: {
+          action: string
+          created_at: string
+          email: string
+          id: string
+          metadata: Json | null
+          reminder_recipient_id: string
+        }
+        Insert: {
+          action: string
+          created_at?: string
+          email: string
+          id?: string
+          metadata?: Json | null
+          reminder_recipient_id: string
+        }
+        Update: {
+          action?: string
+          created_at?: string
+          email?: string
+          id?: string
+          metadata?: Json | null
+          reminder_recipient_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "recipient_actions_reminder_recipient_id_fkey"
+            columns: ["reminder_recipient_id"]
+            isOneToOne: false
+            referencedRelation: "reminder_recipients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       reminder_recipients: {
         Row: {
+          acknowledged_at: string | null
+          action_token: string | null
           attempt_count: number
+          completed_at: string | null
           created_at: string
           email: string
           error_message: string | null
+          followup_count: number
           id: string
+          last_email_sent_at: string | null
           provider_message_id: string | null
           reminder_id: string
           sent_at: string | null
           status: string
+          stop_alerts: boolean
         }
         Insert: {
+          acknowledged_at?: string | null
+          action_token?: string | null
           attempt_count?: number
+          completed_at?: string | null
           created_at?: string
           email: string
           error_message?: string | null
+          followup_count?: number
           id?: string
+          last_email_sent_at?: string | null
           provider_message_id?: string | null
           reminder_id: string
           sent_at?: string | null
           status?: string
+          stop_alerts?: boolean
         }
         Update: {
+          acknowledged_at?: string | null
+          action_token?: string | null
           attempt_count?: number
+          completed_at?: string | null
           created_at?: string
           email?: string
           error_message?: string | null
+          followup_count?: number
           id?: string
+          last_email_sent_at?: string | null
           provider_message_id?: string | null
           reminder_id?: string
           sent_at?: string | null
           status?: string
+          stop_alerts?: boolean
         }
         Relationships: [
           {

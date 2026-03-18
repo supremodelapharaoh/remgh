@@ -35,3 +35,6 @@ verify_jwt = false
 
 [functions.paystack-verify-topup]
 verify_jwt = false
+
+[functions.recipient-action]
+verify_jwt = false
