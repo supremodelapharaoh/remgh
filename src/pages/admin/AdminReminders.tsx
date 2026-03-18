@@ -268,8 +268,10 @@ export default function AdminReminders() {
                   <TableRow>
                     <TableHead>Email</TableHead>
                     <TableHead>Status</TableHead>
-                    <TableHead>Attempts</TableHead>
-                    <TableHead>Sent At</TableHead>
+                    <TableHead>Acknowledged</TableHead>
+                    <TableHead>Completed</TableHead>
+                    <TableHead>Follow-ups</TableHead>
+                    <TableHead>Last Sent</TableHead>
                     <TableHead>Last Error</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -278,8 +280,10 @@ export default function AdminReminders() {
                     <TableRow key={r.id}>
                       <TableCell className="font-medium">{r.email}</TableCell>
                       <TableCell><Badge variant={statusColor(r.status)}>{r.status}</Badge></TableCell>
-                      <TableCell>{r.attempt_count}</TableCell>
-                      <TableCell className="text-sm">{r.sent_at ? format(new Date(r.sent_at), "MMM d, HH:mm") : "—"}</TableCell>
+                      <TableCell className="text-sm">{r.acknowledged_at ? format(new Date(r.acknowledged_at), "MMM d, HH:mm") : "—"}</TableCell>
+                      <TableCell className="text-sm">{r.completed_at ? format(new Date(r.completed_at), "MMM d, HH:mm") : "—"}</TableCell>
+                      <TableCell>{r.followup_count}</TableCell>
+                      <TableCell className="text-sm">{r.last_email_sent_at ? format(new Date(r.last_email_sent_at), "MMM d, HH:mm") : "—"}</TableCell>
                       <TableCell className="text-sm text-destructive max-w-[200px] truncate">{r.error_message || "—"}</TableCell>
                     </TableRow>
                   ))}
