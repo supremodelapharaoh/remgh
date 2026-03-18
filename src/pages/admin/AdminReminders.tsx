@@ -32,6 +32,11 @@ type Recipient = {
   error_message: string | null;
   sent_at: string | null;
   provider_message_id: string | null;
+  acknowledged_at: string | null;
+  completed_at: string | null;
+  followup_count: number;
+  last_email_sent_at: string | null;
+  stop_alerts: boolean;
 };
 
 export default function AdminReminders() {
