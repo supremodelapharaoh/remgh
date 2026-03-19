@@ -43,24 +43,27 @@ Deno.serve(async (req) => {
       return jsonRes({ error: "Invalid or expired token" }, 404);
     }
 
-    // If already completed, no further action
-    if (recipient.status === "completed") {
-      return jsonRes({ message: "Already marked as completed", status: "completed" });
+    // Idempotency checks
+    if (action === "completed" && recipient.status === "completed") {
+      return jsonRes({ success: true, action, message: "This reminder was already marked as completed.", already: true });
+    }
+    if (action === "acknowledged" && (recipient.status === "acknowledged" || recipient.status === "completed")) {
+      const msg = recipient.status === "completed"
+        ? "This reminder was already marked as completed."
+        : "This reminder was already acknowledged.";
+      return jsonRes({ success: true, action, message: msg, already: true });
     }
 
     const now = new Date().toISOString();
 
     if (action === "acknowledged") {
-      // Only update if not already acknowledged or completed
-      if (recipient.status !== "acknowledged") {
-        await supabase
-          .from("reminder_recipients")
-          .update({
-            status: "acknowledged",
-            acknowledged_at: now,
-          })
-          .eq("id", recipient.id);
-      }
+      await supabase
+        .from("reminder_recipients")
+        .update({
+          status: "acknowledged",
+          acknowledged_at: now,
+        })
+        .eq("id", recipient.id);
     } else if (action === "completed") {
       await supabase
         .from("reminder_recipients")
