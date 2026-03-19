@@ -38,3 +38,6 @@ verify_jwt = false
 
 [functions.recipient-action]
 verify_jwt = false
+
+[functions.calendar-download]
+verify_jwt = false
