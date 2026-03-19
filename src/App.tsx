@@ -48,6 +48,7 @@ const App = () => (
               <Route path="/wallet" element={<Wallet />} />
               <Route path="/rsvp/acknowledge" element={<RsvpAction />} />
               <Route path="/rsvp/complete" element={<RsvpAction />} />
+              <Route path="/calendar/reminder" element={<CalendarDownload />} />
               <Route path="/admin" element={<AdminLayout />}>
                 <Route index element={<Dashboard />} />
                 <Route path="reminders" element={<AdminReminders />} />

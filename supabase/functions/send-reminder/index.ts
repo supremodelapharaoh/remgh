@@ -391,6 +391,7 @@ function jsonRes(data: any, status = 200) {
 function buildEmailHtml(reminder: any, scheduledStr: string, footer: string, actionToken: string, isFollowUp: boolean) {
   const ackUrl = `${APP_URL}/rsvp/acknowledge?token=${actionToken}`;
   const completeUrl = `${APP_URL}/rsvp/complete?token=${actionToken}`;
+  const calendarUrl = `${APP_URL}/calendar/reminder?token=${actionToken}`;
 
   const heading = isFollowUp
     ? `Follow-up: ${reminder.title}`
@@ -412,10 +413,25 @@ function buildEmailHtml(reminder: any, scheduledStr: string, footer: string, act
           <tr><td style="padding: 4px 0; font-weight: 600;">Repeat</td><td style="padding: 4px 0; text-transform: capitalize;">${reminder.repeat_type}</td></tr>
         </table>
       </div>
-      <div style="text-align: center; margin: 28px 0 20px;">
-        <a href="${ackUrl}" style="display: inline-block; padding: 12px 24px; background: #6366f1; color: #ffffff; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 14px; margin-right: 12px;">👍 Acknowledge</a>
-        <a href="${completeUrl}" style="display: inline-block; padding: 12px 24px; background: #22c55e; color: #ffffff; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 14px;">✅ Complete</a>
-      </div>
+      <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 28px 0 20px;">
+        <tr>
+          <td align="center">
+            <table cellpadding="0" cellspacing="0" border="0">
+              <tr>
+                <td style="padding: 0 5px;">
+                  <a href="${ackUrl}" style="display: inline-block; padding: 12px 20px; background: #6366f1; color: #ffffff; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 14px;">👍 Acknowledge</a>
+                </td>
+                <td style="padding: 0 5px;">
+                  <a href="${completeUrl}" style="display: inline-block; padding: 12px 20px; background: #22c55e; color: #ffffff; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 14px;">✅ Complete</a>
+                </td>
+                <td style="padding: 0 5px;">
+                  <a href="${calendarUrl}" style="display: inline-block; padding: 12px 20px; background: #3b82f6; color: #ffffff; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 14px;">📅 Add to Calendar</a>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+      </table>
       <p style="color: #9ca3af; font-size: 12px; text-align: center;">Click <b>Acknowledge</b> to confirm you've seen this, or <b>Complete</b> to stop future reminders.</p>
       ${footer}
     </div>`;
