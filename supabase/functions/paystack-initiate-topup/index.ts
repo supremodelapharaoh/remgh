@@ -27,7 +27,7 @@ Deno.serve(async (req) => {
       });
     }
 
-    const { amount_ghs } = await req.json();
+    const { amount_ghs, callback_url } = await req.json();
     if (!amount_ghs || amount_ghs < 1) {
       return new Response(JSON.stringify({ error: "amount_ghs must be at least 1" }), {
         status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -50,26 +50,37 @@ Deno.serve(async (req) => {
       });
     }
 
+    // Build Paystack payload with callback_url so user returns to /wallet
+    const paystackPayload: Record<string, unknown> = {
+      amount: amountPesewas,
+      email: user.email,
+      currency: "GHS",
+      metadata: {
+        user_id: user.id,
+        credits_to_add: creditsToAdd,
+        amount_ghs,
+        purpose: "wallet_topup",
+      },
+    };
+
+    if (callback_url) {
+      paystackPayload.callback_url = callback_url;
+    }
+
+    console.log("Initiating Paystack topup:", { user_id: user.id, amount_ghs, creditsToAdd, amountPesewas, hasCallback: !!callback_url });
+
     const paystackRes = await fetch("https://api.paystack.co/transaction/initialize", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${secretRow.value}`,
       },
-      body: JSON.stringify({
-        amount: amountPesewas,
-        email: user.email,
-        currency: "GHS",
-        metadata: {
-          user_id: user.id,
-          credits_to_add: creditsToAdd,
-          amount_ghs,
-          purpose: "wallet_topup",
-        },
-      }),
+      body: JSON.stringify(paystackPayload),
     });
 
     const paystackData = await paystackRes.json();
+    console.log("Paystack response:", { status: paystackData.status, message: paystackData.message });
+
     if (!paystackData.status) {
       return new Response(JSON.stringify({ error: paystackData.message || "Paystack initialization failed" }), {
         status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -79,13 +90,17 @@ Deno.serve(async (req) => {
     const reference = paystackData.data.reference;
 
     // Store pending wallet transaction
-    await supabase.from("wallet_transactions").insert({
+    const { error: insertError } = await supabase.from("wallet_transactions").insert({
       user_id: user.id,
       type: "topup_pending",
       amount: creditsToAdd,
       reference,
       metadata: { amount_ghs, amount_pesewas: amountPesewas, status: "pending" },
     });
+
+    if (insertError) {
+      console.error("Failed to insert pending transaction:", insertError);
+    }
 
     return new Response(JSON.stringify({
       authorization_url: paystackData.data.authorization_url,
@@ -95,6 +110,7 @@ Deno.serve(async (req) => {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (error) {
+    console.error("paystack-initiate-topup error:", error);
     return new Response(JSON.stringify({ error: String(error) }), {
       status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
