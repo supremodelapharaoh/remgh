@@ -34,6 +34,8 @@ Deno.serve(async (req) => {
       });
     }
 
+    console.log("Verifying topup:", { user_id: user.id, reference });
+
     // Check if already credited (idempotency)
     const { data: existingTopup } = await supabase
       .from("wallet_transactions")
@@ -44,12 +46,12 @@ Deno.serve(async (req) => {
       .maybeSingle();
 
     if (existingTopup) {
-      // Already credited — return current balance
       const { data: wallet } = await supabase
         .from("user_wallets")
         .select("balance")
         .eq("user_id", user.id)
         .maybeSingle();
+      console.log("Already credited, returning balance:", wallet?.balance);
       return new Response(JSON.stringify({
         success: true,
         already_credited: true,
@@ -67,12 +69,14 @@ Deno.serve(async (req) => {
       .maybeSingle();
 
     if (!pendingTx) {
+      console.log("No pending transaction found for reference:", reference);
       return new Response(JSON.stringify({ error: "No pending transaction found for this reference" }), {
         status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
     const creditsToAdd = pendingTx.amount;
+    console.log("Found pending tx:", { id: pendingTx.id, creditsToAdd });
 
     // Get Paystack secret
     const { data: secretRow } = await supabase
@@ -92,9 +96,9 @@ Deno.serve(async (req) => {
     });
     const paystackData = await paystackRes.json();
     const status = paystackData.data?.status || "unknown";
+    console.log("Paystack verify response:", { status, reference });
 
     if (status !== "success") {
-      // Update pending tx metadata with failure
       await supabase.from("wallet_transactions")
         .update({ metadata: { ...((pendingTx.metadata as Record<string, unknown>) || {}), paystack_status: status } })
         .eq("id", pendingTx.id);
@@ -104,22 +108,43 @@ Deno.serve(async (req) => {
       });
     }
 
-    // Credit wallet
+    // Ensure wallet exists (upsert)
     const { data: wallet } = await supabase
       .from("user_wallets")
       .select("balance")
       .eq("user_id", user.id)
       .maybeSingle();
 
-    const currentBalance = wallet?.balance ?? 0;
-    const newBalance = currentBalance + creditsToAdd;
+    let currentBalance = 0;
 
-    await supabase.from("user_wallets")
+    if (!wallet) {
+      console.log("Wallet not found, creating for user:", user.id);
+      const { error: upsertErr } = await supabase
+        .from("user_wallets")
+        .upsert({ user_id: user.id, balance: 0, updated_at: new Date().toISOString() }, { onConflict: "user_id" });
+      if (upsertErr) {
+        console.error("Failed to create wallet:", upsertErr);
+      }
+    } else {
+      currentBalance = wallet.balance;
+    }
+
+    const newBalance = currentBalance + creditsToAdd;
+    console.log("Crediting wallet:", { currentBalance, creditsToAdd, newBalance });
+
+    const { error: updateErr } = await supabase.from("user_wallets")
       .update({ balance: newBalance, updated_at: new Date().toISOString() })
       .eq("user_id", user.id);
 
+    if (updateErr) {
+      console.error("Failed to update wallet balance:", updateErr);
+      return new Response(JSON.stringify({ error: "Failed to update wallet balance" }), {
+        status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     // Convert pending tx to completed topup
-    await supabase.from("wallet_transactions")
+    const { error: txUpdateErr } = await supabase.from("wallet_transactions")
       .update({
         type: "topup",
         metadata: {
@@ -131,12 +156,19 @@ Deno.serve(async (req) => {
       })
       .eq("id", pendingTx.id);
 
+    if (txUpdateErr) {
+      console.error("Failed to update transaction:", txUpdateErr);
+    }
+
+    console.log("Topup successful:", { credits_added: creditsToAdd, balance: newBalance });
+
     return new Response(JSON.stringify({
       success: true,
       credits_added: creditsToAdd,
       balance: newBalance,
     }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
   } catch (error) {
+    console.error("paystack-verify-topup error:", error);
     return new Response(JSON.stringify({ error: String(error) }), {
       status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
