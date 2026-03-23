@@ -66,8 +66,9 @@ function WalletContent() {
     }
     setPaying(true);
     try {
+      const callbackUrl = `${window.location.origin}/wallet`;
       const { data, error } = await supabase.functions.invoke("paystack-initiate-topup", {
-        body: { amount_ghs: amount },
+        body: { amount_ghs: amount, callback_url: callbackUrl },
       });
       if (error || !data?.authorization_url) {
         toast({ title: "Payment failed", description: data?.error || error?.message, variant: "destructive" });
