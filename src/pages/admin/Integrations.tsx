@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Settings, Key, Save, Loader2, CreditCard, ExternalLink, MessageSquare } from "lucide-react";
+import { Settings, Key, Save, Loader2, CreditCard, ExternalLink, MessageSquare, Eye, EyeOff, Copy } from "lucide-react";
 import { adminAction } from "@/lib/useAdminAction";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -55,6 +55,9 @@ export default function Integrations() {
   const [editingSecret, setEditingSecret] = useState<string | null>(null);
   const [secretValue, setSecretValue] = useState("");
   const [savingSecret, setSavingSecret] = useState(false);
+  const [revealedValues, setRevealedValues] = useState<Record<string, string | null>>({});
+  const [revealingName, setRevealingName] = useState<string | null>(null);
+  const [showValueInDialog, setShowValueInDialog] = useState(false);
 
   useEffect(() => {
     loadSettings();
@@ -116,6 +119,57 @@ export default function Integrations() {
       toast({ title: "Save failed", description: err.message, variant: "destructive" });
     } finally {
       setSavingSecret(false);
+    }
+  }
+
+  async function revealSecret(name: string) {
+    setRevealingName(name);
+    try {
+      const res = await adminAction<{ name: string; value: string | null }>("get_secret", { name });
+      setRevealedValues((prev) => ({ ...prev, [name]: res.value }));
+    } catch (err: any) {
+      toast({ title: "Failed to reveal", description: err.message, variant: "destructive" });
+    } finally {
+      setRevealingName(null);
+    }
+  }
+
+  function hideSecret(name: string) {
+    setRevealedValues((prev) => {
+      const next = { ...prev };
+      delete next[name];
+      return next;
+    });
+  }
+
+  async function copySecret(name: string) {
+    let value = revealedValues[name];
+    if (!value) {
+      try {
+        const res = await adminAction<{ value: string | null }>("get_secret", { name });
+        value = res.value ?? "";
+      } catch (err: any) {
+        toast({ title: "Failed to copy", description: err.message, variant: "destructive" });
+        return;
+      }
+    }
+    if (!value) {
+      toast({ title: "Nothing to copy", description: "Secret is empty." });
+      return;
+    }
+    await navigator.clipboard.writeText(value);
+    toast({ title: "Copied", description: `${name} copied to clipboard.` });
+  }
+
+  async function openEditor(name: string) {
+    setEditingSecret(name);
+    setShowValueInDialog(false);
+    setSecretValue("");
+    try {
+      const res = await adminAction<{ value: string | null }>("get_secret", { name });
+      if (res.value) setSecretValue(res.value);
+    } catch {
+      // silent; admin can still enter a new value
     }
   }
 
@@ -238,9 +292,10 @@ export default function Integrations() {
             <div className="divide-y">
               {SECRET_KEYS.map((name) => {
                 const { set, updated_at } = getSecretStatus(name);
+                const revealed = revealedValues[name];
                 return (
-                  <div key={name} className="flex items-center justify-between py-3 first:pt-0 last:pb-0">
-                    <div className="flex flex-col gap-0.5">
+                  <div key={name} className="flex items-start justify-between py-3 first:pt-0 last:pb-0 gap-3">
+                    <div className="flex flex-col gap-0.5 min-w-0 flex-1">
                       <div className="flex items-center gap-2">
                         <Key className="h-3.5 w-3.5 text-muted-foreground" />
                         <span className="text-sm font-medium">{name}</span>
@@ -253,17 +308,44 @@ export default function Integrations() {
                           Updated {new Date(updated_at).toLocaleDateString()}
                         </span>
                       )}
+                      {revealed !== undefined && (
+                        <div className="mt-2 ml-5.5">
+                          <pre className="bg-muted rounded p-2 text-xs break-all whitespace-pre-wrap max-w-full">
+                            {revealed || "(empty)"}
+                          </pre>
+                        </div>
+                      )}
                     </div>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        setEditingSecret(name);
-                        setSecretValue("");
-                      }}
-                    >
-                      Update
-                    </Button>
+                    <div className="flex items-center gap-1 shrink-0">
+                      {set && revealed === undefined && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => revealSecret(name)}
+                          disabled={revealingName === name}
+                          title="Reveal value"
+                        >
+                          {revealingName === name ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <Eye className="h-4 w-4" />
+                          )}
+                        </Button>
+                      )}
+                      {set && revealed !== undefined && (
+                        <>
+                          <Button variant="ghost" size="sm" onClick={() => hideSecret(name)} title="Hide value">
+                            <EyeOff className="h-4 w-4" />
+                          </Button>
+                          <Button variant="ghost" size="sm" onClick={() => copySecret(name)} title="Copy value">
+                            <Copy className="h-4 w-4" />
+                          </Button>
+                        </>
+                      )}
+                      <Button variant="outline" size="sm" onClick={() => openEditor(name)}>
+                        Update
+                      </Button>
+                    </div>
                   </div>
                 );
               })}
@@ -285,15 +367,32 @@ export default function Integrations() {
             <DialogTitle>Update {editingSecret}</DialogTitle>
           </DialogHeader>
           <div className="space-y-2 py-2">
-            <Label htmlFor="secret-value">New Value</Label>
+            <div className="flex items-center justify-between">
+              <Label htmlFor="secret-value">Value</Label>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setShowValueInDialog((v) => !v)}
+              >
+                {showValueInDialog ? (
+                  <><EyeOff className="mr-1 h-3.5 w-3.5" /> Hide</>
+                ) : (
+                  <><Eye className="mr-1 h-3.5 w-3.5" /> Show</>
+                )}
+              </Button>
+            </div>
             <Input
               id="secret-value"
-              type="password"
+              type={showValueInDialog ? "text" : "password"}
               placeholder="Enter new value..."
               value={secretValue}
               onChange={(e) => setSecretValue(e.target.value)}
               autoComplete="off"
             />
+            <p className="text-xs text-muted-foreground">
+              Current value is pre-filled. Edit and save, or leave as-is to keep it.
+            </p>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setEditingSecret(null)}>
