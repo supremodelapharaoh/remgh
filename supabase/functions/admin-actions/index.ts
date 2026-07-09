@@ -338,6 +338,21 @@ Deno.serve(async (req) => {
         return json({ success: true });
       }
 
+      // ── Reveal integration secret (admin-only, audited) ──
+      case "get_secret": {
+        const { name } = params;
+        if (!name) throw new Error("name required");
+        const { data, error } = await adminClient
+          .from("integration_secrets")
+          .select("name, value, updated_at")
+          .eq("name", name)
+          .maybeSingle();
+        if (error) throw error;
+        if (!data) return json({ name, value: null, updated_at: null });
+        await auditLog(adminClient, user.id, "reveal_secret", name);
+        return json({ name: data.name, value: data.value, updated_at: data.updated_at });
+      }
+
       // ── Get user details ──
       case "get_user_details": {
         const { user_id: duid } = params;
