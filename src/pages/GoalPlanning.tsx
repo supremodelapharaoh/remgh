@@ -202,6 +202,7 @@ export default function GoalPlanning() {
             timezone: "Africa/Accra",
             repeat_type: "none",
             priority: "normal",
+            goal_activity_id: activity.id,
           },
         });
         if (error || data?.error || !data?.reminder?.id) {
