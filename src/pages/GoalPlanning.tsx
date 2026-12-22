@@ -28,6 +28,8 @@ type GoalActivityBatch = {
   id: string; plan_id: string; batch_number: number; start_date: string; end_date: string;
   summary: string; status: "proposed" | "approved";
 };
+type GoalPlanVersion = { id: string; plan_id: string; version_number: number; change_reason: string; snapshot: any; created_at: string };
+type GoalPlanProposal = { id: string; plan_id: string; proposed_title: string; proposed_assessment: any; proposed_roadmap: any; rationale: string; status: "pending" | "approved" | "rejected"; created_at: string };
 type GoalPlan = {
   id: string; title: string; category: string; goal_statement: string; duration_days: number; target_date: string | null;
   status: string; assessment: any; roadmap: any; created_at: string;
@@ -68,6 +70,8 @@ export default function GoalPlanning() {
   const [activitiesByPlan, setActivitiesByPlan] = useState<Record<string, GoalActivity[]>>({});
   const [adjustmentsByActivity, setAdjustmentsByActivity] = useState<Record<string, GoalActivityAdjustment[]>>({});
   const [batchesByPlan, setBatchesByPlan] = useState<Record<string, GoalActivityBatch[]>>({});
+  const [versionsByPlan, setVersionsByPlan] = useState<Record<string, GoalPlanVersion[]>>({});
+  const [proposalsByPlan, setProposalsByPlan] = useState<Record<string, GoalPlanProposal[]>>({});
   const [loading, setLoading] = useState(false);
   const [fetching, setFetching] = useState(true);
   const [profileSaved, setProfileSaved] = useState(false);
@@ -77,12 +81,14 @@ export default function GoalPlanning() {
 
   async function load() {
     if (!user) return;
-    const [{ data: profile }, { data: savedPlans }, { data: savedActivities }, { data: savedAdjustments }, { data: savedBatches }, entitlement] = await Promise.all([
+    const [{ data: profile }, { data: savedPlans }, { data: savedActivities }, { data: savedAdjustments }, { data: savedBatches }, { data: savedVersions }, { data: savedProposals }, entitlement] = await Promise.all([
       supabase.from("goal_planning_profiles").select("*").eq("user_id", user.id).maybeSingle(),
       supabase.from("goal_plans").select("*").order("updated_at", { ascending: false }),
       supabase.from("goal_activities").select("*").order("activity_date", { ascending: true }).order("sequence", { ascending: true }),
       supabase.from("goal_activity_adjustments").select("*").order("created_at", { ascending: false }),
       supabase.from("goal_activity_batches").select("*").order("batch_number", { ascending: true }),
+      supabase.from("goal_plan_versions").select("*").order("version_number", { ascending: false }),
+      supabase.from("goal_plan_regeneration_proposals").select("*").order("created_at", { ascending: false }),
       checkFeatureEntitlement("ai.goal_planning"),
     ]);
     setGoalAccess(entitlement);
@@ -114,6 +120,12 @@ export default function GoalPlanning() {
       (batchGroups[batch.plan_id] ??= []).push(batch);
     }
     setBatchesByPlan(batchGroups);
+    const versionGroups: Record<string, GoalPlanVersion[]> = {};
+    for (const version of (savedVersions ?? []) as GoalPlanVersion[]) (versionGroups[version.plan_id] ??= []).push(version);
+    setVersionsByPlan(versionGroups);
+    const proposalGroups: Record<string, GoalPlanProposal[]> = {};
+    for (const proposal of (savedProposals ?? []) as GoalPlanProposal[]) (proposalGroups[proposal.plan_id] ??= []).push(proposal);
+    setProposalsByPlan(proposalGroups);
     setFetching(false);
   }
 
