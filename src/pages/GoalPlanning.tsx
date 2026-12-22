@@ -608,10 +608,10 @@ export default function GoalPlanning() {
         activity_progress: (activities ?? []).map((a) => ({ title: a.title, date: a.activity_date, status: a.status, batch: a.batch_number })),
         user_profile: profile ?? {},
         rules: ["Build on completed progress and account for missed or skipped work.", "Keep the existing goal outcome and timeline unchanged.", "Do not repeat completed work as new tasks.", "Identify updated feasibility, advantages, gaps, risks and assumptions.", "This is a proposal only; do not claim that any data or reminders have changed."],
-        output_schema: { title: "string", rationale: "string", assessment: { feasibility: "low|medium|high", feasibility_explanation: "string", advantages: ["string"], gaps: ["string"], risks: ["string"], assumptions: ["string"] }, roadmap: { milestones: [{ title: "string", description: "string", day_offset: "integer" }], next_review_in_days: "integer" } },
+        output_schema: { title: "string", rationale: "string", assessment: { feasibility: "low|medium|high", feasibility_explanation: "string", advantages: ["string"], gaps: ["string"], risks: ["string"], assumptions: ["string"] }, roadmap: { strategic_direction: "string", phases: [{ title: "string", focus: "string", outcome: "string" }], next_review_in_days: "integer" } },
       });
       const proposed = parseJson(response.content);
-      if (!proposed.title || !Array.isArray(proposed.roadmap?.milestones) || !proposed.roadmap.milestones.length || !proposed.assessment) throw new Error("The AI returned an incomplete roadmap proposal. Please try again.");
+      if (!proposed.title || !proposed.assessment || !proposed.roadmap?.strategic_direction || !Array.isArray(proposed.roadmap?.phases) || !proposed.roadmap.phases.length) throw new Error("The AI returned an incomplete roadmap proposal. Please try again.");
       const { error } = await supabase.from("goal_plan_regeneration_proposals").insert({
         plan_id: plan.id, user_id: user.id, proposed_title: String(proposed.title).slice(0, 180),
         proposed_assessment: proposed.assessment, proposed_roadmap: proposed.roadmap, rationale: String(proposed.rationale || "Updated strategic roadmap proposal."),
@@ -723,8 +723,10 @@ export default function GoalPlanning() {
                       <p className="text-sm">{proposal.rationale}</p>
                       <p className="text-sm font-medium">Feasibility: {proposal.proposed_assessment?.feasibility ?? "Not assessed"}</p>
                       <p className="text-sm">{proposal.proposed_assessment?.feasibility_explanation}</p>
-                      <p className="text-sm font-semibold">Proposed strategic milestones</p>
-                      <ol className="list-decimal pl-5 text-sm">{(proposal.proposed_roadmap?.milestones ?? []).map((m: any, i: number) => <li key={i}><strong>{m.title}</strong> — {m.description}</li>)}</ol>
+                      <p className="text-sm font-semibold">Proposed strategic direction</p>
+                      <p className="text-sm">{proposal.proposed_roadmap?.strategic_direction}</p>
+                      <p className="text-sm font-semibold">Proposed phases</p>
+                      <ol className="list-decimal pl-5 text-sm">{(proposal.proposed_roadmap?.phases ?? []).map((phase: any, i: number) => <li key={i}><strong>{phase.title}</strong> — {phase.focus} <span className="text-muted-foreground">({phase.outcome})</span></li>)}</ol>
                       <p className="text-xs text-muted-foreground">Approval archives the previous roadmap. Existing milestones, activities, progress and reminders are not rewritten by this revision.</p>
                       <div className="flex flex-wrap gap-2"><Button size="sm" disabled={loading} onClick={() => reviewRoadmapProposal(proposal, true)}>Approve revision</Button><Button size="sm" variant="outline" disabled={loading} onClick={() => reviewRoadmapProposal(proposal, false)}>Decline</Button></div>
                     </div>
