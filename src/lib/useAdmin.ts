@@ -1,29 +1,27 @@
-import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/lib/auth";
 import { supabase } from "@/integrations/supabase/client";
 
 export function useIsAdmin() {
   const { user } = useAuth();
-  const [isAdmin, setIsAdmin] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const userId = user?.id;
 
-  useEffect(() => {
-    if (!user) {
-      setIsAdmin(false);
-      setLoading(false);
-      return;
-    }
+  const { data, isLoading } = useQuery({
+    queryKey: ["user-role", userId, "admin"],
+    queryFn: async () => {
+      const { data, error } = await (supabase.from("user_roles" as any) as any)
+        .select("role")
+        .eq("user_id", userId)
+        .eq("role", "admin")
+        .maybeSingle();
 
-    (supabase.from("user_roles" as any) as any)
-      .select("role")
-      .eq("user_id", user.id)
-      .eq("role", "admin")
-      .maybeSingle()
-      .then(({ data }: { data: any }) => {
-        setIsAdmin(!!data);
-        setLoading(false);
-      });
-  }, [user]);
+      if (error) throw error;
+      return !!data;
+    },
+    enabled: !!userId,
+    staleTime: 5 * 60 * 1000,
+    gcTime: 30 * 60 * 1000,
+  });
 
-  return { isAdmin, loading };
+  return { isAdmin: !!userId && !!data, loading: !!userId && isLoading };
 }
