@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { requestRemGhAi } from "@/lib/ai-gateway";
+import { checkFeatureEntitlement, type FeatureEntitlement } from "@/lib/entitlements";
 import AppHeader from "@/components/AppHeader";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -54,13 +55,19 @@ export default function GoalPlanning() {
   const [loading, setLoading] = useState(false);
   const [fetching, setFetching] = useState(true);
   const [profileSaved, setProfileSaved] = useState(false);
+  const [goalAccess, setGoalAccess] = useState<FeatureEntitlement | null>(null);
+  const maxGoalDuration = goalAccess?.max_goal_duration_days ?? 3;
 
   async function load() {
     if (!user) return;
-    const [{ data: profile }, { data: savedPlans }] = await Promise.all([
+    const [{ data: profile }, { data: savedPlans }, entitlement] = await Promise.all([
       supabase.from("goal_planning_profiles").select("*").eq("user_id", user.id).maybeSingle(),
       supabase.from("goal_plans").select("*").order("updated_at", { ascending: false }),
+      checkFeatureEntitlement("ai.goal_planning"),
     ]);
+    setGoalAccess(entitlement);
+    const configuredMax = entitlement.max_goal_duration_days ?? 3;
+    setDuration((current) => String(Math.min(Math.max(1, Number(current) || 3), configuredMax)));
     if (profile) {
       setStrengths((profile.strengths ?? []).join(", "));
       setSkills((profile.skills ?? []).join(", "));
@@ -81,8 +88,31 @@ export default function GoalPlanning() {
 
   async function generatePlan() {
     if (!user || !goal.trim()) return;
+    const requestedDuration = Number(duration);
+    if (!goalAccess?.allowed) {
+      toast({
+        title: "Goal Planning is unavailable",
+        description: goalAccess?.upgrade_message || "This feature is not currently enabled for your account.",
+        variant: "destructive",
+      });
+      return;
+    }
+    if (!Number.isInteger(requestedDuration) || requestedDuration < 1 || requestedDuration > maxGoalDuration) {
+      toast({
+        title: "Goal duration exceeds your plan",
+        description: `Your current plan allows a maximum of ${maxGoalDuration} day(s) per goal.`,
+        variant: "destructive",
+      });
+      return;
+    }
     setLoading(true);
     try {
+      // Recheck immediately before generation; database trigger also enforces this
+      // when the roadmap is saved, so a browser-side change cannot bypass the cap.
+      const latestEntitlement = await checkFeatureEntitlement("ai.goal_planning");
+      if (!latestEntitlement.allowed) throw new Error(latestEntitlement.upgrade_message || "Goal Planning is not enabled for your account.");
+      const latestMax = latestEntitlement.max_goal_duration_days ?? 3;
+      if (requestedDuration > latestMax) throw new Error(`Your plan allows a maximum goal duration of ${latestMax} day(s).`);
       const profile = {
         strengths: split(strengths), skills: split(skills), experience, interests: split(interests),
         constraints, preferred_hours_per_week: Number(hours), location,
@@ -95,7 +125,7 @@ export default function GoalPlanning() {
 
       const response = await requestRemGhAi("goal_planning", {
         task: "Create a realistic goal assessment and strategic roadmap. Return ONLY valid JSON matching the requested schema.",
-        goal: { statement: goal.trim(), category, duration_days: Number(duration), target_date: targetDate || null },
+        goal: { statement: goal.trim(), category, duration_days: requestedDuration, target_date: targetDate || null },
         user_profile: profile,
         planning_rules: [
           "Be specific to the user's stated goal, strengths, experience, skills, interests, constraints and available weekly hours.",
@@ -125,7 +155,7 @@ export default function GoalPlanning() {
       }
       const { data: saved, error: saveError } = await supabase.from("goal_plans").insert({
         user_id: user.id, title: String(plan.title || goal).slice(0, 180), category,
-        goal_statement: goal.trim(), target_date: targetDate || null, duration_days: Number(duration),
+        goal_statement: goal.trim(), target_date: targetDate || null, duration_days: requestedDuration,
         assessment: {
           feasibility: plan.feasibility, feasibility_explanation: plan.feasibility_explanation,
           advantages: plan.advantages ?? [], gaps: plan.gaps ?? [], risks: plan.risks ?? [],
@@ -251,6 +281,23 @@ export default function GoalPlanning() {
 
   if (fetching) return <div className="min-h-screen"><AppHeader /><div className="flex justify-center py-20"><Loader2 className="animate-spin" /></div></div>;
 
+  if (goalAccess && !goalAccess.allowed) return (
+    <div className="min-h-screen bg-background">
+      <AppHeader />
+      <main className="container max-w-3xl py-12">
+        <Card>
+          <CardHeader><CardTitle>Goal Planning is currently locked</CardTitle>
+            <CardDescription>{goalAccess.upgrade_message || "This feature is not enabled for your account at the moment."}</CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-wrap gap-3">
+            <Button asChild><Link to="/upgrade">View plans</Link></Button>
+            <Button variant="outline" asChild><Link to="/">Back to Reminders</Link></Button>
+          </CardContent>
+        </Card>
+      </main>
+    </div>
+  );
+
   return (
     <div className="min-h-screen bg-background">
       <AppHeader />
@@ -267,7 +314,7 @@ export default function GoalPlanning() {
           <CardContent className="grid gap-4 md:grid-cols-2">
             <div className="space-y-2 md:col-span-2"><Label>What do you want to achieve?</Label><Textarea value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="Describe the result you want, why it matters, and what success would look like." rows={3} /></div>
             <div className="space-y-2"><Label>Goal category</Label><Select value={category} onValueChange={setCategory}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{categories.map((c) => <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>)}</SelectContent></Select></div>
-            <div className="space-y-2"><Label>Planning duration (days)</Label><Input type="number" min="1" max="3650" value={duration} onChange={(e) => setDuration(e.target.value)} /></div>
+            <div className="space-y-2"><Label>Planning duration (days)</Label><Input type="number" min="1" max={maxGoalDuration} value={duration} onChange={(e) => setDuration(e.target.value)} /><p className="text-xs text-muted-foreground">Your current plan allows up to {maxGoalDuration} day(s) per goal.</p></div>
             <div className="space-y-2"><Label>Target date (optional)</Label><Input type="date" value={targetDate} onChange={(e) => setTargetDate(e.target.value)} /></div>
             <div className="space-y-2"><Label>Hours available each week</Label><Input type="number" min="0" max="168" value={hours} onChange={(e) => setHours(e.target.value)} /></div>
           </CardContent>
