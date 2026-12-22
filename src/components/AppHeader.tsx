@@ -2,7 +2,7 @@ import { useNavigate, useLocation } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth";
 import { useIsAdmin } from "@/lib/useAdmin";
-import { Bell, List, Plus, LogOut, LogIn, Settings, Wallet } from "lucide-react";
+import { Bell, List, Plus, LogOut, LogIn, Settings, Wallet, Target } from "lucide-react";
 
 export default function AppHeader() {
   const navigate = useNavigate();
