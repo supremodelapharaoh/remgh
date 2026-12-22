@@ -107,7 +107,7 @@ BEGIN
   ON CONFLICT (user_id, feature_key, tier)
   DO UPDATE SET
     usage_count = current_access.usage_count + 1,
-    first_used_at = COALESCE(public.user_feature_access.first_used_at, now()),
+    first_used_at = COALESCE(current_access.first_used_at, now()),
     updated_at = now()
   WHERE p_usage_limit IS NULL
      OR current_access.usage_count < p_usage_limit
