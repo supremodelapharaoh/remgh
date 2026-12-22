@@ -41,7 +41,7 @@ SELECT
   COALESCE(a.batch_number, 1),
   COALESCE(MIN(a.activity_date), p.created_at::date),
   COALESCE(MAX(a.activity_date), p.created_at::date),
-  CASE WHEN a.batch_number = 1 THEN 'Initial activity batch' ELSE 'Previously generated activity batch' END,
+  CASE WHEN COALESCE(a.batch_number, 1) = 1 THEN 'Initial activity batch' ELSE 'Previously generated activity batch' END,
   CASE WHEN p.status IN ('approved','active','completed','paused') THEN 'approved' ELSE 'proposed' END,
   CASE WHEN p.status IN ('approved','active','completed','paused') THEN COALESCE(p.approved_at, p.updated_at) ELSE NULL END
 FROM public.goal_plans p
