@@ -32,9 +32,10 @@ Deno.serve(async (req) => {
     // Only process approved or scheduled (legacy) reminders that are due
     const { data: reminders, error } = await supabase
       .from("reminders")
-      .select("*")
+      .select("id, user_id, title, message, email, email_recipients, sms_recipients, delivery_channels, channel, scheduled_datetime, timezone, repeat_type, priority, is_guest, phone_number, sms_char_count, sms_segments, sms_estimated_credits")
       .in("overall_status", ["scheduled", "approved"])
-      .lte("scheduled_datetime", nowIso);
+      .lte("scheduled_datetime", nowIso)
+      .order("scheduled_datetime", { ascending: true });
 
     if (error) throw error;
 
@@ -358,7 +359,7 @@ Deno.serve(async (req) => {
 async function getOrCreateEmailRecipients(supabase: any, reminder: any) {
   const { data: existing } = await supabase
     .from("reminder_recipients")
-    .select("*")
+    .select("id, email, status, stop_alerts, last_email_sent_at, action_token, attempt_count, followup_count")
     .eq("reminder_id", reminder.id);
 
   if (existing && existing.length > 0) return existing;
