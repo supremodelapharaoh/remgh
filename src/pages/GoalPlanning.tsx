@@ -28,6 +28,8 @@ type GoalActivityBatch = {
   id: string; plan_id: string; batch_number: number; start_date: string; end_date: string;
   summary: string; status: "proposed" | "approved";
 };
+type GoalPlanVersion = { id: string; plan_id: string; version_number: number; change_reason: string; snapshot: any; created_at: string };
+type GoalPlanProposal = { id: string; plan_id: string; proposed_title: string; proposed_assessment: any; proposed_roadmap: any; rationale: string; status: "pending" | "approved" | "rejected"; created_at: string };
 type GoalPlan = {
   id: string; title: string; category: string; goal_statement: string; duration_days: number; target_date: string | null;
   status: string; assessment: any; roadmap: any; created_at: string;
@@ -68,6 +70,8 @@ export default function GoalPlanning() {
   const [activitiesByPlan, setActivitiesByPlan] = useState<Record<string, GoalActivity[]>>({});
   const [adjustmentsByActivity, setAdjustmentsByActivity] = useState<Record<string, GoalActivityAdjustment[]>>({});
   const [batchesByPlan, setBatchesByPlan] = useState<Record<string, GoalActivityBatch[]>>({});
+  const [versionsByPlan, setVersionsByPlan] = useState<Record<string, GoalPlanVersion[]>>({});
+  const [proposalsByPlan, setProposalsByPlan] = useState<Record<string, GoalPlanProposal[]>>({});
   const [loading, setLoading] = useState(false);
   const [fetching, setFetching] = useState(true);
   const [profileSaved, setProfileSaved] = useState(false);
@@ -77,12 +81,14 @@ export default function GoalPlanning() {
 
   async function load() {
     if (!user) return;
-    const [{ data: profile }, { data: savedPlans }, { data: savedActivities }, { data: savedAdjustments }, { data: savedBatches }, entitlement] = await Promise.all([
+    const [{ data: profile }, { data: savedPlans }, { data: savedActivities }, { data: savedAdjustments }, { data: savedBatches }, { data: savedVersions }, { data: savedProposals }, entitlement] = await Promise.all([
       supabase.from("goal_planning_profiles").select("*").eq("user_id", user.id).maybeSingle(),
       supabase.from("goal_plans").select("*").order("updated_at", { ascending: false }),
       supabase.from("goal_activities").select("*").order("activity_date", { ascending: true }).order("sequence", { ascending: true }),
       supabase.from("goal_activity_adjustments").select("*").order("created_at", { ascending: false }),
       supabase.from("goal_activity_batches").select("*").order("batch_number", { ascending: true }),
+      supabase.from("goal_plan_versions").select("*").order("version_number", { ascending: false }),
+      supabase.from("goal_plan_regeneration_proposals").select("*").order("created_at", { ascending: false }),
       checkFeatureEntitlement("ai.goal_planning"),
     ]);
     setGoalAccess(entitlement);
@@ -114,6 +120,12 @@ export default function GoalPlanning() {
       (batchGroups[batch.plan_id] ??= []).push(batch);
     }
     setBatchesByPlan(batchGroups);
+    const versionGroups: Record<string, GoalPlanVersion[]> = {};
+    for (const version of (savedVersions ?? []) as GoalPlanVersion[]) (versionGroups[version.plan_id] ??= []).push(version);
+    setVersionsByPlan(versionGroups);
+    const proposalGroups: Record<string, GoalPlanProposal[]> = {};
+    for (const proposal of (savedProposals ?? []) as GoalPlanProposal[]) (proposalGroups[proposal.plan_id] ??= []).push(proposal);
+    setProposalsByPlan(proposalGroups);
     setFetching(false);
   }
 
@@ -577,6 +589,61 @@ export default function GoalPlanning() {
     }
   }
 
+
+  async function proposeRoadmapRegeneration(plan: GoalPlan) {
+    if (!user || !goalAccess?.allowed) return;
+    setLoading(true);
+    try {
+      const [{ data: milestones, error: milestoneError }, { data: activities, error: activityError }, { data: profile }] = await Promise.all([
+        supabase.from("goal_milestones").select("title,description,target_date,sequence").eq("plan_id", plan.id).eq("user_id", user.id).order("sequence"),
+        supabase.from("goal_activities").select("title,description,activity_date,duration_minutes,status,batch_number").eq("plan_id", plan.id).eq("user_id", user.id).order("activity_date"),
+        supabase.from("goal_planning_profiles").select("*").eq("user_id", user.id).maybeSingle(),
+      ]);
+      if (milestoneError) throw milestoneError;
+      if (activityError) throw activityError;
+      const response = await requestRemGhAi("goal_planning", {
+        task: "Propose a refreshed strategic roadmap for this existing goal. Return only valid JSON. Do not change the goal duration, target date, milestones table, existing activities, activity dates, or reminders.",
+        current_goal: { title: plan.title, statement: plan.goal_statement, category: plan.category, duration_days: plan.duration_days, target_date: plan.target_date },
+        current_assessment: plan.assessment, current_roadmap: plan.roadmap, milestones: milestones ?? [],
+        activity_progress: (activities ?? []).map((a) => ({ title: a.title, date: a.activity_date, status: a.status, batch: a.batch_number })),
+        user_profile: profile ?? {},
+        rules: ["Build on completed progress and account for missed or skipped work.", "Keep the existing goal outcome and timeline unchanged.", "Do not repeat completed work as new tasks.", "Identify updated feasibility, advantages, gaps, risks and assumptions.", "This is a proposal only; do not claim that any data or reminders have changed."],
+        output_schema: { title: "string", rationale: "string", assessment: { feasibility: "low|medium|high", feasibility_explanation: "string", advantages: ["string"], gaps: ["string"], risks: ["string"], assumptions: ["string"] }, roadmap: { strategic_direction: "string", phases: [{ title: "string", focus: "string", outcome: "string" }], next_review_in_days: "integer" } },
+      });
+      const proposed = parseJson(response.content);
+      if (!proposed.title || !proposed.assessment || !proposed.roadmap?.strategic_direction || !Array.isArray(proposed.roadmap?.phases) || !proposed.roadmap.phases.length) throw new Error("The AI returned an incomplete roadmap proposal. Please try again.");
+      const { error } = await supabase.from("goal_plan_regeneration_proposals").insert({
+        plan_id: plan.id, user_id: user.id, proposed_title: String(proposed.title).slice(0, 180),
+        proposed_assessment: proposed.assessment, proposed_roadmap: proposed.roadmap, rationale: String(proposed.rationale || "Updated strategic roadmap proposal."),
+      });
+      if (error) throw error;
+      toast({ title: "Roadmap revision proposed", description: "Your current roadmap remains unchanged until you approve the proposal." });
+      await load();
+    } catch (error: any) {
+      toast({ title: "Could not prepare roadmap revision", description: error.message || "Please try again.", variant: "destructive" });
+    } finally { setLoading(false); }
+  }
+
+  async function reviewRoadmapProposal(proposal: GoalPlanProposal, approve: boolean) {
+    if (!user || proposal.status !== "pending") return;
+    setLoading(true);
+    try {
+      if (approve) {
+        const { data, error } = await supabase.rpc("approve_goal_plan_regeneration", { p_proposal_id: proposal.id });
+        if (error) throw error;
+        const result = data as { archived_version?: number; current_version?: number } | null;
+        toast({ title: "Roadmap revision approved", description: `Previous roadmap archived as version ${result?.archived_version ?? "—"}. Current version is ${result?.current_version ?? "updated"}. Existing activities and reminders were preserved.` });
+      } else {
+        const { error } = await supabase.from("goal_plan_regeneration_proposals").update({ status: "rejected", reviewed_at: new Date().toISOString() }).eq("id", proposal.id).eq("user_id", user.id).eq("status", "pending");
+        if (error) throw error;
+        toast({ title: "Roadmap proposal declined", description: "Your current roadmap remains unchanged." });
+      }
+      await load();
+    } catch (error: any) {
+      toast({ title: "Could not review roadmap proposal", description: error.message || "Please try again.", variant: "destructive" });
+    } finally { setLoading(false); }
+  }
+
   if (fetching) return <div className="min-h-screen"><AppHeader /><div className="flex justify-center py-20"><Loader2 className="animate-spin" /></div></div>;
 
 
@@ -645,6 +712,38 @@ export default function GoalPlanning() {
                   <div className="rounded-lg bg-muted p-3"><p className="text-sm font-semibold">Advantages</p><ul className="list-disc pl-5 text-sm">{(plan.assessment?.advantages ?? []).map((x: string, i: number) => <li key={i}>{x}</li>)}</ul></div>
                 </div>
                 <div><p className="font-semibold">Milestones</p><ol className="mt-2 list-decimal space-y-1 pl-5 text-sm">{(plan.roadmap?.milestones ?? []).map((m: any, i: number) => <li key={i}><strong>{m.title}</strong> — {m.description}</li>)}</ol></div>
+                <div className="rounded-lg border p-3 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div><p className="font-semibold">Roadmap versions</p><p className="text-xs text-muted-foreground">Regeneration archives the previous plan before applying an approved revision.</p></div>
+                    <Button size="sm" variant="outline" disabled={loading || !goalAccess?.allowed || !["approved","active"].includes(plan.status) || (proposalsByPlan[plan.id] ?? []).some((proposal) => proposal.status === "pending")} onClick={() => proposeRoadmapRegeneration(plan)}><Sparkles className="mr-2 h-4 w-4" />{(proposalsByPlan[plan.id] ?? []).some((proposal) => proposal.status === "pending") ? "Proposal awaiting review" : "Propose roadmap refresh"}</Button>
+                  </div>
+                  {(proposalsByPlan[plan.id] ?? []).filter((proposal) => proposal.status === "pending").map((proposal) => (
+                    <div key={proposal.id} className="rounded-md bg-muted p-3 space-y-2">
+                      <div className="flex items-center justify-between gap-2"><p className="font-semibold">Proposed: {proposal.proposed_title}</p><Badge variant="secondary">Awaiting approval</Badge></div>
+                      <p className="text-sm">{proposal.rationale}</p>
+                      <p className="text-sm font-medium">Feasibility: {proposal.proposed_assessment?.feasibility ?? "Not assessed"}</p>
+                      <p className="text-sm">{proposal.proposed_assessment?.feasibility_explanation}</p>
+                      <p className="text-sm font-semibold">Proposed strategic direction</p>
+                      <p className="text-sm">{proposal.proposed_roadmap?.strategic_direction}</p>
+                      <p className="text-sm font-semibold">Proposed phases</p>
+                      <ol className="list-decimal pl-5 text-sm">{(proposal.proposed_roadmap?.phases ?? []).map((phase: any, i: number) => <li key={i}><strong>{phase.title}</strong> — {phase.focus} <span className="text-muted-foreground">({phase.outcome})</span></li>)}</ol>
+                      <p className="text-xs text-muted-foreground">Approval archives the previous roadmap. Existing milestones, activities, progress and reminders are not rewritten by this revision.</p>
+                      <div className="flex flex-wrap gap-2"><Button size="sm" disabled={loading} onClick={() => reviewRoadmapProposal(proposal, true)}>Approve revision</Button><Button size="sm" variant="outline" disabled={loading} onClick={() => reviewRoadmapProposal(proposal, false)}>Decline</Button></div>
+                    </div>
+                  ))}
+                  <details className="text-sm">
+                    <summary className="cursor-pointer font-medium">View archived versions ({(versionsByPlan[plan.id] ?? []).length})</summary>
+                    <div className="mt-2 space-y-2">{(versionsByPlan[plan.id] ?? []).map((version) => (
+                      <div key={version.id} className="rounded-md bg-muted p-3">
+                        <p className="font-semibold">Version {version.version_number} · {new Date(version.created_at).toLocaleString()}</p>
+                        <p className="text-muted-foreground">{version.change_reason}</p>
+                        <p className="mt-1">Title: {version.snapshot?.plan?.title ?? "Saved version"}</p>
+                        <p>Feasibility: {version.snapshot?.plan?.assessment?.feasibility ?? "Not recorded"}</p>
+                        <p>Milestones: {version.snapshot?.milestones?.length ?? 0} · Activities: {version.snapshot?.activities?.length ?? 0} · Batches: {version.snapshot?.batches?.length ?? 0}</p>
+                      </div>
+                    ))}{(versionsByPlan[plan.id] ?? []).length === 0 && <p className="text-muted-foreground">No archived versions yet. The first approved regeneration will preserve the current plan here.</p>}</div>
+                  </details>
+                </div>
                 <div className="space-y-4">
                   <p className="font-semibold">Activity batches & progress</p>
                   {(batchesByPlan[plan.id] ?? []).map((batch) => {

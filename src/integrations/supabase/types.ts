@@ -584,6 +584,20 @@ export type Database = {
         ComputedFields: never
         Relationships: []
       }
+      goal_plan_versions: {
+        Row: { id: string; plan_id: string; user_id: string; version_number: number; change_reason: string; snapshot: Json; created_at: string }
+        Insert: { id?: string; plan_id: string; user_id: string; version_number: number; change_reason?: string; snapshot: Json; created_at?: string }
+        Update: { id?: string; plan_id?: string; user_id?: string; version_number?: number; change_reason?: string; snapshot?: Json; created_at?: string }
+        ComputedFields: never
+        Relationships: []
+      }
+      goal_plan_regeneration_proposals: {
+        Row: { id: string; plan_id: string; user_id: string; proposed_title: string; proposed_assessment: Json; proposed_roadmap: Json; rationale: string; status: string; created_at: string; reviewed_at: string | null }
+        Insert: { id?: string; plan_id: string; user_id: string; proposed_title: string; proposed_assessment?: Json; proposed_roadmap?: Json; rationale?: string; status?: string; created_at?: string; reviewed_at?: string | null }
+        Update: { id?: string; plan_id?: string; user_id?: string; proposed_title?: string; proposed_assessment?: Json; proposed_roadmap?: Json; rationale?: string; status?: string; created_at?: string; reviewed_at?: string | null }
+        ComputedFields: never
+        Relationships: []
+      }
       goal_activity_adjustments: {
         Row: { id: string; user_id: string; plan_id: string; activity_id: string; original_date: string | null; proposed_date: string; rationale: string; status: string; created_at: string; reviewed_at: string | null }
         Insert: { id?: string; user_id: string; plan_id: string; activity_id: string; original_date?: string | null; proposed_date: string; rationale?: string; status?: string; created_at?: string; reviewed_at?: string | null }
@@ -596,6 +610,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      approve_goal_plan_regeneration: {
+        Args: { p_proposal_id: string }
+        Returns: Json
+      }
       approve_goal_activity_adjustment: {
         Args: { p_adjustment_id: string }
         Returns: Json
