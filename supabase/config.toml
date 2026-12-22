@@ -47,3 +47,6 @@ verify_jwt = false
 
 [functions.check-feature-entitlement]
 verify_jwt = false
+
+[functions.ai-gateway]
+verify_jwt = false
