@@ -42,7 +42,7 @@ Deno.serve(async (req) => {
     }
 
     const authHeader = req.headers.get("authorization") ?? "";
-    const token = authHeader.replace(/^Bearer\\s+/i, "");
+    const token = authHeader.replace(/^Bearer\s+/i, "");
     if (!token || token === authHeader) return json({ error: "Not authenticated" }, 401);
 
     const userClient = createClient(supabaseUrl, anonKey, {
