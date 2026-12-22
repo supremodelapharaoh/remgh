@@ -715,7 +715,7 @@ export default function GoalPlanning() {
                 <div className="rounded-lg border p-3 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div><p className="font-semibold">Roadmap versions</p><p className="text-xs text-muted-foreground">Regeneration archives the previous plan before applying an approved revision.</p></div>
-                    <Button size="sm" variant="outline" disabled={loading || !goalAccess?.allowed || !["approved","active"].includes(plan.status)} onClick={() => proposeRoadmapRegeneration(plan)}><Sparkles className="mr-2 h-4 w-4" />Propose roadmap refresh</Button>
+                    <Button size="sm" variant="outline" disabled={loading || !goalAccess?.allowed || !["approved","active"].includes(plan.status) || (proposalsByPlan[plan.id] ?? []).some((proposal) => proposal.status === "pending")} onClick={() => proposeRoadmapRegeneration(plan)}><Sparkles className="mr-2 h-4 w-4" />{(proposalsByPlan[plan.id] ?? []).some((proposal) => proposal.status === "pending") ? "Proposal awaiting review" : "Propose roadmap refresh"}</Button>
                   </div>
                   {(proposalsByPlan[plan.id] ?? []).filter((proposal) => proposal.status === "pending").map((proposal) => (
                     <div key={proposal.id} className="rounded-md bg-muted p-3 space-y-2">
