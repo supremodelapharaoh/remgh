@@ -149,6 +149,103 @@ Deno.serve(async (req) => {
         return json({ success: true, policy: newPolicy });
       }
 
+      // ── Lovable AI Gateway administration ──
+      case "get_ai_gateway_settings": {
+        const { data, error } = await adminClient
+          .from("ai_gateway_settings")
+          .select("*")
+          .eq("id", true)
+          .single();
+        if (error) throw error;
+        return json({ settings: data });
+      }
+
+      case "update_ai_gateway_settings": {
+        const allowedModels = [
+          "google/gemini-3.1-flash-lite",
+          "google/gemini-3.8-flash",
+          "openai/gpt-6-luna",
+        ];
+        const { enabled, default_model, max_output_tokens, max_input_characters,
+          max_requests_per_user_month, max_requests_per_user_day, max_requests_global_day } = params;
+        if (typeof enabled !== "boolean") throw new Error("enabled must be a boolean");
+        if (!allowedModels.includes(default_model)) throw new Error("Unsupported AI model");
+        const integerFields: Record<string, number> = {
+          max_output_tokens, max_input_characters, max_requests_per_user_month,
+          max_requests_per_user_day, max_requests_global_day,
+        };
+        const bounds: Record<string, [number, number]> = {
+          max_output_tokens: [128, 8192],
+          max_input_characters: [500, 100000],
+          max_requests_per_user_month: [0, 100000],
+          max_requests_per_user_day: [0, 10000],
+          max_requests_global_day: [0, 1000000],
+        };
+        for (const [field, value] of Object.entries(integerFields)) {
+          const [min, max] = bounds[field];
+          if (!Number.isInteger(value) || value < min || value > max) {
+            throw new Error(`${field} must be an integer between ${min} and ${max}`);
+          }
+        }
+        const { data: oldSettings, error: readError } = await adminClient
+          .from("ai_gateway_settings").select("*").eq("id", true).single();
+        if (readError) throw readError;
+        const { data, error } = await adminClient.from("ai_gateway_settings").update({
+          enabled, default_model, ...integerFields,
+          updated_at: new Date().toISOString(), updated_by: user.id,
+        }).eq("id", true).select("*").single();
+        if (error) throw error;
+        await auditLog(adminClient, user.id, "update_ai_gateway_settings", "ai_gateway_settings", {
+          enabled, default_model, changed_fields: Object.keys(integerFields),
+          previous_enabled: oldSettings.enabled,
+        });
+        return json({ success: true, settings: data });
+      }
+
+      case "list_ai_usage": {
+        const limit = Math.min(Math.max(Number(params.limit) || 100, 1), 500);
+        const { data, error } = await adminClient
+          .from("ai_usage_ledger")
+          .select("id, user_id, feature_key, prompt_key, prompt_version, model, status, input_tokens, output_tokens, latency_ms, error_code, created_at, completed_at")
+          .order("created_at", { ascending: false })
+          .limit(limit);
+        if (error) throw error;
+        const { count, error: countError } = await adminClient
+          .from("ai_usage_ledger").select("id", { count: "exact", head: true });
+        if (countError) throw countError;
+        return json({ usage: data ?? [], total_requests: count ?? 0 });
+      }
+
+      case "list_ai_prompts": {
+        const { data, error } = await adminClient
+          .from("ai_prompt_templates")
+          .select("prompt_key, feature_key, display_name, system_prompt, version, enabled, updated_at")
+          .order("display_name", { ascending: true });
+        if (error) throw error;
+        return json({ prompts: data ?? [] });
+      }
+
+      case "update_ai_prompt": {
+        const { prompt_key, system_prompt, enabled } = params;
+        if (typeof prompt_key !== "string" || !prompt_key.trim()) throw new Error("prompt_key is required");
+        if (typeof system_prompt !== "string" || system_prompt.trim().length < 20 || system_prompt.length > 12000) {
+          throw new Error("system_prompt must contain 20 to 12000 characters");
+        }
+        if (typeof enabled !== "boolean") throw new Error("enabled must be a boolean");
+        const { data: oldPrompt, error: readError } = await adminClient
+          .from("ai_prompt_templates").select("*").eq("prompt_key", prompt_key).single();
+        if (readError || !oldPrompt) throw new Error("AI prompt not found");
+        const { data, error } = await adminClient.from("ai_prompt_templates").update({
+          system_prompt, enabled, version: oldPrompt.version + 1,
+          updated_at: new Date().toISOString(), updated_by: user.id,
+        }).eq("prompt_key", prompt_key).select("prompt_key, feature_key, display_name, version, enabled, updated_at").single();
+        if (error) throw error;
+        await auditLog(adminClient, user.id, "update_ai_prompt", prompt_key, {
+          previous_version: oldPrompt.version, new_version: data.version, enabled,
+        });
+        return json({ success: true, prompt: data });
+      }
+
       // ── Dashboard KPIs ──
       case "dashboard_stats": {
         const { data: reminders } = await adminClient.from("reminders").select("status, is_guest, created_at");
