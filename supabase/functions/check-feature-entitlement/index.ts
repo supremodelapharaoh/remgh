@@ -80,7 +80,8 @@ Deno.serve(async (req) => {
     if (!policy.feature_enabled) {
       return json({
         allowed: false, reason: "feature_disabled", tier,
-        max_goal_duration_days: maxGoalDurationDays, policy,
+        max_goal_duration_days: maxGoalDurationDays,
+        upgrade_message: policy.upgrade_message, policy,
       });
     }
     if (!policy[tier + "_enabled"]) {
