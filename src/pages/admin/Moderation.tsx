@@ -8,6 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
+import { supabase } from "@/integrations/supabase/client";
 import { format } from "date-fns";
 
 const PROFANITY_KEYWORDS = ["spam", "scam", "free money", "click here", "winner", "congratulations"];
@@ -65,7 +66,21 @@ export default function Moderation() {
     setProcessing(true);
     try {
       await adminAction("moderate_reminder", { reminder_id: id, decision: "approve" });
-      toast({ title: "Approved", description: "Reminder approved and will be sent at scheduled time." });
+      // SMS is scheduled with Arkesel only after moderation approval.
+      const { data: scheduleResult, error: scheduleError } = await supabase.functions.invoke("schedule-reminder-sms", {
+        body: { reminder_id: id },
+      });
+      if (scheduleError || scheduleResult?.error) {
+        toast({
+          title: "Reminder approved; SMS scheduling needs attention",
+          description: scheduleError?.message || scheduleResult?.error || "The hourly fallback will handle this reminder.",
+          variant: "destructive",
+        });
+      } else if (scheduleResult?.scheduled) {
+        toast({ title: "Approved and SMS scheduled", description: "Arkesel will deliver the SMS at the selected time." });
+      } else {
+        toast({ title: "Approved", description: "The reminder will be handled by the normal delivery process." });
+      }
       fetchQueue();
     } catch (err: any) {
       toast({ title: "Error", description: err.message, variant: "destructive" });
