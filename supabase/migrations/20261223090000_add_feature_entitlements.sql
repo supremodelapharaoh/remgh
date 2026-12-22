@@ -98,7 +98,7 @@ AS $$
 DECLARE
   resulting_count integer;
 BEGIN
-  INSERT INTO public.user_feature_access (
+  INSERT INTO public.user_feature_access AS current_access (
     user_id, feature_key, tier, first_used_at, usage_count, updated_at
   )
   VALUES (
@@ -106,12 +106,12 @@ BEGIN
   )
   ON CONFLICT (user_id, feature_key, tier)
   DO UPDATE SET
-    usage_count = public.user_feature_access.usage_count + 1,
+    usage_count = current_access.usage_count + 1,
     first_used_at = COALESCE(public.user_feature_access.first_used_at, now()),
     updated_at = now()
   WHERE p_usage_limit IS NULL
-     OR public.user_feature_access.usage_count < p_usage_limit
-  RETURNING public.user_feature_access.usage_count INTO resulting_count;
+     OR current_access.usage_count < p_usage_limit
+  RETURNING current_access.usage_count INTO resulting_count;
 
   IF resulting_count IS NULL THEN
     SELECT ufa.usage_count INTO resulting_count
