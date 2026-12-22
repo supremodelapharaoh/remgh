@@ -15,6 +15,15 @@ import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2, Sparkles, Target, CalendarDays, ArrowLeft } from "lucide-react";
 
+type GoalActivity = {
+  id: string; plan_id: string; title: string; description: string;
+  activity_date: string | null; duration_minutes: number | null;
+  status: "proposed" | "approved" | "completed" | "missed" | "skipped";
+  reminder_id: string | null; sequence: number;
+};
+type GoalActivityAdjustment = {
+  id: string; activity_id: string; proposed_date: string; rationale: string; status: "pending" | "approved" | "rejected";
+};
 type GoalPlan = {
   id: string; title: string; category: string; goal_statement: string; duration_days: number;
   status: string; assessment: any; roadmap: any; created_at: string;
@@ -52,6 +61,8 @@ export default function GoalPlanning() {
   const [hours, setHours] = useState("5");
   const [location, setLocation] = useState("");
   const [plans, setPlans] = useState<GoalPlan[]>([]);
+  const [activitiesByPlan, setActivitiesByPlan] = useState<Record<string, GoalActivity[]>>({});
+  const [adjustmentsByActivity, setAdjustmentsByActivity] = useState<Record<string, GoalActivityAdjustment[]>>({});
   const [loading, setLoading] = useState(false);
   const [fetching, setFetching] = useState(true);
   const [profileSaved, setProfileSaved] = useState(false);
@@ -61,13 +72,15 @@ export default function GoalPlanning() {
 
   async function load() {
     if (!user) return;
-    const [{ data: profile }, { data: savedPlans }, entitlement] = await Promise.all([
+    const [{ data: profile }, { data: savedPlans }, { data: savedActivities }, { data: savedAdjustments }, entitlement] = await Promise.all([
       supabase.from("goal_planning_profiles").select("*").eq("user_id", user.id).maybeSingle(),
       supabase.from("goal_plans").select("*").order("updated_at", { ascending: false }),
+      supabase.from("goal_activities").select("*").order("activity_date", { ascending: true }).order("sequence", { ascending: true }),
+      supabase.from("goal_activity_adjustments").select("*").order("created_at", { ascending: false }),
       checkFeatureEntitlement("ai.goal_planning"),
     ]);
     setGoalAccess(entitlement);
-    const configuredMax = entitlement.max_goal_duration_days ?? 3;
+    const configuredMax = entitlement.max_goal_duration_days ?? (entitlement.tier === "premium" ? 3650 : 3);
     setDuration((current) => String(Math.min(Math.max(1, Number(current) || 3), configuredMax)));
     if (profile) {
       setStrengths((profile.strengths ?? []).join(", "));
@@ -80,6 +93,16 @@ export default function GoalPlanning() {
       setProfileSaved(true);
     }
     setPlans((savedPlans ?? []) as GoalPlan[]);
+    const activityGroups: Record<string, GoalActivity[]> = {};
+    for (const activity of (savedActivities ?? []) as GoalActivity[]) {
+      (activityGroups[activity.plan_id] ??= []).push(activity);
+    }
+    setActivitiesByPlan(activityGroups);
+    const adjustmentGroups: Record<string, GoalActivityAdjustment[]> = {};
+    for (const adjustment of (savedAdjustments ?? []) as GoalActivityAdjustment[]) {
+      (adjustmentGroups[adjustment.activity_id] ??= []).push(adjustment);
+    }
+    setAdjustmentsByActivity(adjustmentGroups);
     setFetching(false);
   }
 
@@ -194,6 +217,100 @@ export default function GoalPlanning() {
     }
   }
 
+  async function updateActivityProgress(activity: GoalActivity, status: "completed" | "missed" | "skipped") {
+    if (!user) return;
+    const { error } = await supabase.from("goal_activities").update({
+      status,
+      completed_at: status === "completed" ? new Date().toISOString() : null,
+    }).eq("id", activity.id).eq("user_id", user.id);
+    if (error) {
+      toast({ title: "Could not update activity", description: error.message, variant: "destructive" });
+      return;
+    }
+    toast({ title: status === "completed" ? "Activity completed" : status === "missed" ? "Activity marked as missed" : "Activity skipped" });
+    await load();
+  }
+
+  async function suggestActivityAdjustment(plan: GoalPlan, activity: GoalActivity) {
+    if (!user) return;
+    setLoading(true);
+    try {
+      const { data: profile } = await supabase.from("goal_planning_profiles")
+        .select("preferred_hours_per_week,constraints,location")
+        .eq("user_id", user.id).maybeSingle();
+      const response = await requestRemGhAi("goal_planning", {
+        task: "Suggest one realistic recovery adjustment for this missed goal activity. Do not change anything or create reminders. Return only valid JSON.",
+        goal: { title: plan.title, statement: plan.goal_statement, category: plan.category, duration_days: plan.duration_days },
+        missed_activity: {
+          title: activity.title, description: activity.description,
+          original_date: activity.activity_date, duration_minutes: activity.duration_minutes,
+        },
+        today_in_ghana: new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Accra" }),
+        user_constraints: profile ?? {},
+        rules: [
+          "Choose a new date on or after today_in_ghana, in YYYY-MM-DD format.",
+          "Keep the original activity outcome; simplify it only if the user's constraints make that necessary.",
+          "Give a concise explanation for the suggested date and any adjustment.",
+          "This is a proposal only. The user must approve it before any activity date or reminder is changed.",
+        ],
+        output_schema: { proposed_date: "YYYY-MM-DD", rationale: "string" },
+      });
+      const suggestion = parseJson(response.content);
+      const proposedDate = String(suggestion.proposed_date || "");
+      const parsedProposedDate = new Date(`${proposedDate}T00:00:00`);
+      const todayInGhana = new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Accra" });
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(proposedDate) ||
+          Number.isNaN(parsedProposedDate.getTime()) ||
+          parsedProposedDate.toISOString().slice(0, 10) !== proposedDate ||
+          proposedDate < todayInGhana) {
+        throw new Error("The AI did not return a valid future date. Please try again.");
+      }
+      const { error } = await supabase.from("goal_activity_adjustments").insert({
+        user_id: user.id, plan_id: plan.id, activity_id: activity.id,
+        original_date: activity.activity_date, proposed_date: suggestion.proposed_date,
+        rationale: String(suggestion.rationale || "Suggested recovery date."),
+      });
+      if (error) throw error;
+      toast({ title: "Adjustment suggestion ready", description: "Review the proposed date before approving it." });
+      await load();
+    } catch (error: any) {
+      toast({ title: "Could not prepare an adjustment", description: error.message || "Please try again.", variant: "destructive" });
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function reviewActivityAdjustment(adjustment: GoalActivityAdjustment, approve: boolean) {
+    if (!user) return;
+    setLoading(true);
+    try {
+      if (approve) {
+        const { data, error } = await supabase.rpc("approve_goal_activity_adjustment", {
+          p_adjustment_id: adjustment.id,
+        });
+        if (error) throw error;
+        const result = data as { reminder_rescheduled?: boolean } | null;
+        toast({
+          title: "Adjustment approved",
+          description: result?.reminder_rescheduled
+            ? "The activity date and its still-pending RemGH reminder were moved to the approved date."
+            : "The activity date was updated. Its earlier reminder was already sent or was no longer queued, so its delivery history was left unchanged.",
+        });
+      } else {
+        const { error } = await supabase.from("goal_activity_adjustments")
+          .update({ status: "rejected", reviewed_at: new Date().toISOString() })
+          .eq("id", adjustment.id).eq("user_id", user.id).eq("status", "pending");
+        if (error) throw error;
+        toast({ title: "Suggestion declined", description: "The activity remains marked as missed." });
+      }
+      await load();
+    } catch (error: any) {
+      toast({ title: "Could not review suggestion", description: error.message || "Please try again.", variant: "destructive" });
+    } finally {
+      setLoading(false);
+    }
+  }
+
   async function createApprovedActivityReminders(plan: GoalPlan) {
     if (!user?.email) {
       toast({ title: "Email address required", description: "Add an email address to your RemGH account before scheduling goal activities.", variant: "destructive" });
@@ -282,22 +399,7 @@ export default function GoalPlanning() {
 
   if (fetching) return <div className="min-h-screen"><AppHeader /><div className="flex justify-center py-20"><Loader2 className="animate-spin" /></div></div>;
 
-  if (goalAccess && !goalAccess.allowed) return (
-    <div className="min-h-screen bg-background">
-      <AppHeader />
-      <main className="container max-w-3xl py-12">
-        <Card>
-          <CardHeader><CardTitle>Goal Planning is currently locked</CardTitle>
-            <CardDescription>{goalAccess.upgrade_message || "This feature is not enabled for your account at the moment."}</CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-wrap gap-3">
-            <Button asChild><Link to="/upgrade">View plans</Link></Button>
-            <Button variant="outline" asChild><Link to="/">Back to Reminders</Link></Button>
-          </CardContent>
-        </Card>
-      </main>
-    </div>
-  );
+
 
   return (
     <div className="min-h-screen bg-background">
@@ -309,6 +411,13 @@ export default function GoalPlanning() {
           <h1 className="mt-2 text-3xl font-bold">Turn your goals into a practical plan</h1>
           <p className="mt-2 text-muted-foreground">Understand where you are, identify what is missing, and build a realistic roadmap with manageable activities.</p>
         </div>
+
+        {goalAccess && !goalAccess.allowed && <Card>
+          <CardHeader><CardTitle>Creating new goal plans is currently locked</CardTitle>
+            <CardDescription>{goalAccess.upgrade_message || "This feature is not enabled for your account at the moment."} Your saved goal plans and progress remain available below.</CardDescription>
+          </CardHeader>
+          <CardContent><Button asChild><Link to="/upgrade">View plans</Link></Button></CardContent>
+        </Card>}
 
         <Card>
           <CardHeader><CardTitle>1. Define your goal</CardTitle><CardDescription>Start with one clear outcome. You can update your profile gradually as your circumstances change.</CardDescription></CardHeader>
@@ -335,7 +444,7 @@ export default function GoalPlanning() {
 
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm text-muted-foreground">{profileSaved ? "Your profile details are saved and can be refined later." : "Your profile will be saved when you generate a roadmap."}</p>
-          <Button onClick={generatePlan} disabled={loading || !goal.trim() || Number(duration) < 1 || Number(duration) > 3650}>
+          <Button onClick={generatePlan} disabled={loading || !goalAccess?.allowed || !goal.trim() || Number(duration) < 1 || Number(duration) > maxGoalDuration}>
             {loading ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Assessing and planning…</> : <><Sparkles className="mr-2 h-4 w-4" />Assess goal and build roadmap</>}
           </Button>
         </div>
@@ -356,6 +465,43 @@ export default function GoalPlanning() {
                   <div className="rounded-lg bg-muted p-3"><p className="text-sm font-semibold">Advantages</p><ul className="list-disc pl-5 text-sm">{(plan.assessment?.advantages ?? []).map((x: string, i: number) => <li key={i}>{x}</li>)}</ul></div>
                 </div>
                 <div><p className="font-semibold">Milestones</p><ol className="mt-2 list-decimal space-y-1 pl-5 text-sm">{(plan.roadmap?.milestones ?? []).map((m: any, i: number) => <li key={i}><strong>{m.title}</strong> — {m.description}</li>)}</ol></div>
+                <div className="space-y-3">
+                  <p className="font-semibold">Activity progress</p>
+                  {(activitiesByPlan[plan.id] ?? []).length === 0 && <p className="text-sm text-muted-foreground">No activities are saved for this plan yet.</p>}
+                  {(activitiesByPlan[plan.id] ?? []).map((activity) => (
+                    <div key={activity.id} className="rounded-lg border p-3 space-y-2">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="font-medium">{activity.title}</p>
+                          {activity.description && <p className="text-sm text-muted-foreground">{activity.description}</p>}
+                          <p className="text-xs text-muted-foreground">{activity.activity_date || "Date not set"}{activity.duration_minutes ? ` · ${activity.duration_minutes} min` : ""}</p>
+                        </div>
+                        <Badge variant={activity.status === "completed" ? "default" : activity.status === "missed" ? "destructive" : "secondary"}>{activity.status}</Badge>
+                      </div>
+                      {["approved", "active"].includes(plan.status) && activity.status !== "completed" && activity.status !== "skipped" && (
+                        <div className="flex flex-wrap gap-2">
+                          <Button size="sm" variant="outline" disabled={loading} onClick={() => updateActivityProgress(activity, "completed")}>Mark complete</Button>
+                          {activity.status !== "missed" && <Button size="sm" variant="outline" disabled={loading} onClick={() => updateActivityProgress(activity, "missed")}>Mark missed</Button>}
+                          <Button size="sm" variant="ghost" disabled={loading} onClick={() => updateActivityProgress(activity, "skipped")}>Skip</Button>
+                        </div>
+                      )}
+                      {activity.status === "missed" && !(adjustmentsByActivity[activity.id] ?? []).some((a) => a.status === "pending") && (
+                        <Button size="sm" variant="outline" disabled={loading} onClick={() => suggestActivityAdjustment(plan, activity)}>Ask AI to suggest a new date</Button>
+                      )}
+                      {(adjustmentsByActivity[activity.id] ?? []).filter((a) => a.status === "pending").map((adjustment) => (
+                        <div key={adjustment.id} className="rounded-md bg-muted p-3 space-y-2">
+                          <p className="text-sm font-semibold">AI recovery suggestion: {adjustment.proposed_date}</p>
+                          <p className="text-sm">{adjustment.rationale}</p>
+                          <p className="text-xs text-muted-foreground">Nothing changes until you approve this suggestion.</p>
+                          <div className="flex flex-wrap gap-2">
+                            <Button size="sm" disabled={loading} onClick={() => reviewActivityAdjustment(adjustment, true)}>Approve new date</Button>
+                            <Button size="sm" variant="outline" disabled={loading} onClick={() => reviewActivityAdjustment(adjustment, false)}>Decline</Button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                </div>
                 {plan.status === "draft" && <Button onClick={() => approvePlan(plan)} disabled={loading}><CalendarDays className="mr-2 h-4 w-4" />Approve plan & schedule reminders</Button>}
                 {plan.status === "approved" && <Button onClick={() => createApprovedActivityReminders(plan)} disabled={loading}><CalendarDays className="mr-2 h-4 w-4" />Create remaining activity reminders</Button>}
               </CardContent>
