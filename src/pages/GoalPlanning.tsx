@@ -24,6 +24,10 @@ type GoalActivity = {
 type GoalActivityAdjustment = {
   id: string; activity_id: string; proposed_date: string; rationale: string; status: "pending" | "approved" | "rejected";
 };
+type GoalActivityBatch = {
+  id: string; plan_id: string; batch_number: number; start_date: string; end_date: string;
+  summary: string; status: "proposed" | "approved";
+};
 type GoalPlan = {
   id: string; title: string; category: string; goal_statement: string; duration_days: number;
   status: string; assessment: any; roadmap: any; created_at: string;
@@ -63,6 +67,7 @@ export default function GoalPlanning() {
   const [plans, setPlans] = useState<GoalPlan[]>([]);
   const [activitiesByPlan, setActivitiesByPlan] = useState<Record<string, GoalActivity[]>>({});
   const [adjustmentsByActivity, setAdjustmentsByActivity] = useState<Record<string, GoalActivityAdjustment[]>>({});
+  const [batchesByPlan, setBatchesByPlan] = useState<Record<string, GoalActivityBatch[]>>({});
   const [loading, setLoading] = useState(false);
   const [fetching, setFetching] = useState(true);
   const [profileSaved, setProfileSaved] = useState(false);
@@ -72,11 +77,12 @@ export default function GoalPlanning() {
 
   async function load() {
     if (!user) return;
-    const [{ data: profile }, { data: savedPlans }, { data: savedActivities }, { data: savedAdjustments }, entitlement] = await Promise.all([
+    const [{ data: profile }, { data: savedPlans }, { data: savedActivities }, { data: savedAdjustments }, { data: savedBatches }, entitlement] = await Promise.all([
       supabase.from("goal_planning_profiles").select("*").eq("user_id", user.id).maybeSingle(),
       supabase.from("goal_plans").select("*").order("updated_at", { ascending: false }),
       supabase.from("goal_activities").select("*").order("activity_date", { ascending: true }).order("sequence", { ascending: true }),
       supabase.from("goal_activity_adjustments").select("*").order("created_at", { ascending: false }),
+      supabase.from("goal_activity_batches").select("*").order("batch_number", { ascending: true }),
       checkFeatureEntitlement("ai.goal_planning"),
     ]);
     setGoalAccess(entitlement);
@@ -103,6 +109,11 @@ export default function GoalPlanning() {
       (adjustmentGroups[adjustment.activity_id] ??= []).push(adjustment);
     }
     setAdjustmentsByActivity(adjustmentGroups);
+    const batchGroups: Record<string, GoalActivityBatch[]> = {};
+    for (const batch of (savedBatches ?? []) as GoalActivityBatch[]) {
+      (batchGroups[batch.plan_id] ??= []).push(batch);
+    }
+    setBatchesByPlan(batchGroups);
     setFetching(false);
   }
 
@@ -155,8 +166,8 @@ export default function GoalPlanning() {
           "Be specific to the user's stated goal, strengths, experience, skills, interests, constraints and available weekly hours.",
           "Identify current advantages, capability gaps, feasibility, risks and practical ways to close gaps.",
           "Return a strategic roadmap with milestones for the full goal duration.",
-          "Return a detailed activity batch for only the first 14 days. Further batches will be planned progressively.",
-          "Each activity must include title, description, day_offset (integer from 0 to 13), duration_minutes and milestone_index (zero-based or null).",
+          "Return a detailed activity batch for only the first 14 days, or the remaining days if the goal is shorter. Further batches will be planned progressively.",
+          "Each activity must include title, description, day_offset (integer from 0 to the smaller of 13 or duration_days minus 1), duration_minutes and milestone_index (zero-based or null).",
           "Do not create, schedule or claim to have created reminders. The user must review and approve a plan first.",
           "Do not invent qualifications, contacts, opportunities, costs or facts. State assumptions and uncertainties.",
         ],
@@ -201,12 +212,20 @@ export default function GoalPlanning() {
         plan_id: saved.id, user_id: user.id,
         milestone_id: Number.isInteger(a.milestone_index) ? milestones?.[a.milestone_index]?.id ?? null : null,
         title: String(a.title || `Activity ${index + 1}`), description: String(a.description || ""),
-        activity_date: new Date(Date.now() + Math.max(0, Math.min(13, Number(a.day_offset) || 0)) * 86400000).toISOString().slice(0, 10),
+        activity_date: new Date(Date.now() + Math.max(0, Math.min(13, requestedDuration - 1, Number(a.day_offset) || 0)) * 86400000).toISOString().slice(0, 10),
         duration_minutes: Number.isInteger(a.duration_minutes) ? Math.max(1, Math.min(1440, a.duration_minutes)) : null,
         batch_number: 1, sequence: index,
       }));
       const { error: activityError } = await supabase.from("goal_activities").insert(activityRows);
       if (activityError) throw activityError;
+      const batchStart = new Date().toISOString().slice(0, 10);
+      const batchEnd = new Date(Date.parse(`${batchStart}T00:00:00Z`) + Math.min(13, requestedDuration - 1) * 86400000).toISOString().slice(0, 10);
+      const { error: batchError } = await supabase.from("goal_activity_batches").insert({
+        plan_id: saved.id, user_id: user.id, batch_number: 1,
+        start_date: batchStart, end_date: batchEnd,
+        summary: "Initial 14-day activity batch", status: "proposed",
+      });
+      if (batchError) throw batchError;
       toast({ title: "Goal roadmap created", description: "Your draft is saved. Review it before approving any activities." });
       setGoal("");
       await load();
@@ -311,7 +330,7 @@ export default function GoalPlanning() {
     }
   }
 
-  async function createApprovedActivityReminders(plan: GoalPlan) {
+  async function createApprovedActivityReminders(plan: GoalPlan, batchNumber = 1) {
     if (!user?.email) {
       toast({ title: "Email address required", description: "Add an email address to your RemGH account before scheduling goal activities.", variant: "destructive" });
       return;
@@ -323,14 +342,15 @@ export default function GoalPlanning() {
     try {
       const { data: activities, error: activityError } = await supabase
         .from("goal_activities")
-        .select("id, title, description, activity_date, duration_minutes, reminder_id")
+        .select("id, title, description, activity_date, duration_minutes, reminder_id, batch_number")
         .eq("plan_id", plan.id)
         .eq("user_id", user.id)
+        .eq("batch_number", batchNumber)
         .order("activity_date", { ascending: true })
         .order("sequence", { ascending: true });
       if (activityError) throw activityError;
 
-      const pending = (activities ?? []).filter((activity) => !activity.reminder_id);
+      const pending = (activities ?? []).filter((activity) => !activity.reminder_id && activity.batch_number === batchNumber);
       for (const activity of pending) {
         const activityDay = activity.activity_date || new Date().toISOString().slice(0, 10);
         const scheduled = new Date(`${activityDay}T09:00:00+00:00`);
@@ -387,14 +407,137 @@ export default function GoalPlanning() {
   }
 
   async function approvePlan(plan: GoalPlan) {
+    const approvedAt = new Date().toISOString();
     const { error } = await supabase.from("goal_plans").update({
-      status: "approved", approved_at: new Date().toISOString(),
+      status: "approved", approved_at: approvedAt,
     }).eq("id", plan.id).eq("status", "draft");
     if (error) {
       toast({ title: "Approval failed", description: error.message, variant: "destructive" });
       return;
     }
-    await createApprovedActivityReminders(plan);
+    await supabase.from("goal_activity_batches").update({ status: "approved", approved_at: approvedAt })
+      .eq("plan_id", plan.id).eq("batch_number", 1).eq("status", "proposed");
+    await createApprovedActivityReminders(plan, 1);
+  }
+
+  const addDays = (date: string, days: number) =>
+    new Date(Date.parse(`${date}T00:00:00Z`) + days * 86400000).toISOString().slice(0, 10);
+
+  async function generateNextActivityBatch(plan: GoalPlan, requestedDays: 14 | 28) {
+    if (!user || !goalAccess?.allowed) return;
+    const batches = batchesByPlan[plan.id] ?? [];
+    const lastBatch = [...batches].sort((a, b) => b.batch_number - a.batch_number)[0];
+    if (!lastBatch || lastBatch.status !== "approved") {
+      toast({ title: "Approve the previous batch first", description: "New activity batches are generated in sequence.", variant: "destructive" });
+      return;
+    }
+    const batchNumber = lastBatch.batch_number + 1;
+    const planStart = plan.created_at.slice(0, 10);
+    const durationEnd = addDays(planStart, Math.max(0, plan.duration_days - 1));
+    const planEnd = plan.target_date && plan.target_date < durationEnd ? plan.target_date : durationEnd;
+    const startDate = addDays(lastBatch.end_date, 1);
+    if (startDate > planEnd) {
+      toast({ title: "Goal timeline complete", description: "There are no remaining days in this goal's planned duration." });
+      return;
+    }
+    const requestedEnd = addDays(startDate, requestedDays - 1);
+    const endDate = requestedEnd > planEnd ? planEnd : requestedEnd;
+    const actualDays = Math.floor((Date.parse(`${endDate}T00:00:00Z`) - Date.parse(`${startDate}T00:00:00Z`)) / 86400000) + 1;
+
+    setLoading(true);
+    try {
+      const { data: profile } = await supabase.from("goal_planning_profiles").select("*")
+        .eq("user_id", user.id).maybeSingle();
+      const { data: milestones } = await supabase.from("goal_milestones").select("id,title,description,target_date,sequence")
+        .eq("plan_id", plan.id).eq("user_id", user.id).order("sequence");
+      const recentActivities = (activitiesByPlan[plan.id] ?? []).slice(-30).map((activity) => ({
+        title: activity.title, date: activity.activity_date, status: activity.status,
+        duration_minutes: activity.duration_minutes,
+      }));
+      const response = await requestRemGhAi("goal_planning", {
+        task: "Create the next sequential detailed activity batch for this existing goal. Return only valid JSON. Do not rewrite earlier activities or create reminders.",
+        goal: { title: plan.title, statement: plan.goal_statement, category: plan.category, duration_days: plan.duration_days, plan_end_date: planEnd },
+        batch: { number: batchNumber, start_date: startDate, end_date: endDate, number_of_days: actualDays },
+        user_profile: profile ?? {},
+        milestones: milestones ?? [],
+        previous_activity_history: recentActivities,
+        planning_rules: [
+          "Plan only activities within the supplied batch start_date and end_date.",
+          "Use day_offset as an integer from 0 to number_of_days minus 1, relative to batch start_date.",
+          "Build on previous progress; do not repeat completed, skipped, or still-relevant earlier activities.",
+          "Account for missed activities and any already approved recovery dates.",
+          "Respect the user's available weekly hours and stated constraints.",
+          "Distribute work realistically across the batch; include rest or review days when appropriate.",
+          "Link each activity to a milestone_index from the supplied milestone list, or null.",
+          "Do not invent external contacts, vacancies, costs, credentials, or facts.",
+          "This batch is a proposal only. The user must approve it before reminders are created.",
+        ],
+        output_schema: {
+          summary: "string",
+          activities: [{ title: "string", description: "string", day_offset: "integer", duration_minutes: "integer", milestone_index: "integer|null" }],
+        },
+      });
+      const generated = parseJson(response.content);
+      if (!Array.isArray(generated.activities) || generated.activities.length < 1 || generated.activities.length > 40) {
+        throw new Error("The AI returned an invalid activity batch. Please try again.");
+      }
+      const validActivities = generated.activities.map((activity: any, index: number) => {
+        const offset = Number(activity.day_offset);
+        const minutes = Number(activity.duration_minutes);
+        if (!Number.isInteger(offset) || offset < 0 || offset >= actualDays ||
+            !String(activity.title || "").trim() || !Number.isInteger(minutes) || minutes < 1 || minutes > 1440) {
+          throw new Error(`Activity ${index + 1} is missing a valid title, date offset, or duration.`);
+        }
+        const milestoneIndex = activity.milestone_index;
+        const milestoneId = Number.isInteger(milestoneIndex) ? milestones?.[milestoneIndex]?.id ?? null : null;
+        return {
+          plan_id: plan.id, user_id: user.id, batch_number: batchNumber, sequence: index,
+          milestone_id: milestoneId,
+          title: String(activity.title).trim().slice(0, 180),
+          description: String(activity.description || "").trim().slice(0, 3000),
+          activity_date: addDays(startDate, offset),
+          duration_minutes: minutes,
+          status: "proposed" as const,
+        };
+      });
+      const { error: batchError } = await supabase.from("goal_activity_batches").insert({
+        plan_id: plan.id, user_id: user.id, batch_number: batchNumber,
+        start_date: startDate, end_date: endDate,
+        summary: String(generated.summary || `Activities for ${startDate} to ${endDate}`).slice(0, 1000),
+        status: "proposed",
+      });
+      if (batchError) {
+        if (batchError.code === "23505") throw new Error("This next batch has already been generated. Refresh the page to review it.");
+        throw batchError;
+      }
+      const { error: activityError } = await supabase.from("goal_activities").insert(validActivities);
+      if (activityError) {
+        await supabase.from("goal_activity_batches").delete().eq("plan_id", plan.id).eq("batch_number", batchNumber);
+        throw activityError;
+      }
+      toast({ title: "Next activity batch is ready", description: "Review the proposed activities and approve the batch when you're ready." });
+      await load();
+    } catch (error: any) {
+      toast({ title: "Could not generate the next batch", description: error.message || "Please try again.", variant: "destructive" });
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function approveActivityBatch(plan: GoalPlan, batch: GoalActivityBatch) {
+    if (!user || batch.status !== "proposed") return;
+    setLoading(true);
+    try {
+      const { error } = await supabase.from("goal_activity_batches").update({
+        status: "approved", approved_at: new Date().toISOString(),
+      }).eq("id", batch.id).eq("user_id", user.id).eq("status", "proposed");
+      if (error) throw error;
+      await load();
+      await createApprovedActivityReminders(plan, batch.batch_number);
+    } catch (error: any) {
+      toast({ title: "Could not approve this batch", description: error.message || "Please try again.", variant: "destructive" });
+      setLoading(false);
+    }
   }
 
   if (fetching) return <div className="min-h-screen"><AppHeader /><div className="flex justify-center py-20"><Loader2 className="animate-spin" /></div></div>;
@@ -465,42 +608,72 @@ export default function GoalPlanning() {
                   <div className="rounded-lg bg-muted p-3"><p className="text-sm font-semibold">Advantages</p><ul className="list-disc pl-5 text-sm">{(plan.assessment?.advantages ?? []).map((x: string, i: number) => <li key={i}>{x}</li>)}</ul></div>
                 </div>
                 <div><p className="font-semibold">Milestones</p><ol className="mt-2 list-decimal space-y-1 pl-5 text-sm">{(plan.roadmap?.milestones ?? []).map((m: any, i: number) => <li key={i}><strong>{m.title}</strong> — {m.description}</li>)}</ol></div>
-                <div className="space-y-3">
-                  <p className="font-semibold">Activity progress</p>
-                  {(activitiesByPlan[plan.id] ?? []).length === 0 && <p className="text-sm text-muted-foreground">No activities are saved for this plan yet.</p>}
-                  {(activitiesByPlan[plan.id] ?? []).map((activity) => (
-                    <div key={activity.id} className="rounded-lg border p-3 space-y-2">
-                      <div className="flex flex-wrap items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <p className="font-medium">{activity.title}</p>
-                          {activity.description && <p className="text-sm text-muted-foreground">{activity.description}</p>}
-                          <p className="text-xs text-muted-foreground">{activity.activity_date || "Date not set"}{activity.duration_minutes ? ` · ${activity.duration_minutes} min` : ""}</p>
-                        </div>
-                        <Badge variant={activity.status === "completed" ? "default" : activity.status === "missed" ? "destructive" : "secondary"}>{activity.status}</Badge>
-                      </div>
-                      {["approved", "active"].includes(plan.status) && activity.status !== "completed" && activity.status !== "skipped" && (
-                        <div className="flex flex-wrap gap-2">
-                          <Button size="sm" variant="outline" disabled={loading} onClick={() => updateActivityProgress(activity, "completed")}>Mark complete</Button>
-                          {activity.status !== "missed" && <Button size="sm" variant="outline" disabled={loading} onClick={() => updateActivityProgress(activity, "missed")}>Mark missed</Button>}
-                          <Button size="sm" variant="ghost" disabled={loading} onClick={() => updateActivityProgress(activity, "skipped")}>Skip</Button>
-                        </div>
-                      )}
-                      {activity.status === "missed" && !(adjustmentsByActivity[activity.id] ?? []).some((a) => a.status === "pending") && (
-                        <Button size="sm" variant="outline" disabled={loading} onClick={() => suggestActivityAdjustment(plan, activity)}>Ask AI to suggest a new date</Button>
-                      )}
-                      {(adjustmentsByActivity[activity.id] ?? []).filter((a) => a.status === "pending").map((adjustment) => (
-                        <div key={adjustment.id} className="rounded-md bg-muted p-3 space-y-2">
-                          <p className="text-sm font-semibold">AI recovery suggestion: {adjustment.proposed_date}</p>
-                          <p className="text-sm">{adjustment.rationale}</p>
-                          <p className="text-xs text-muted-foreground">Nothing changes until you approve this suggestion.</p>
-                          <div className="flex flex-wrap gap-2">
-                            <Button size="sm" disabled={loading} onClick={() => reviewActivityAdjustment(adjustment, true)}>Approve new date</Button>
-                            <Button size="sm" variant="outline" disabled={loading} onClick={() => reviewActivityAdjustment(adjustment, false)}>Decline</Button>
+                <div className="space-y-4">
+                  <p className="font-semibold">Activity batches & progress</p>
+                  {(batchesByPlan[plan.id] ?? []).map((batch) => {
+                    const batchActivities = (activitiesByPlan[plan.id] ?? []).filter((activity) => activity.sequence >= 0 &&
+                      (activity as any).batch_number === batch.batch_number);
+                    return (
+                      <div key={batch.id} className="rounded-lg border p-3 space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <p className="font-semibold">Batch {batch.batch_number} · {batch.start_date} to {batch.end_date}</p>
+                            <p className="text-sm text-muted-foreground">{batch.summary}</p>
                           </div>
+                          <Badge variant={batch.status === "approved" ? "default" : "secondary"}>{batch.status}</Badge>
                         </div>
-                      ))}
+                        {batchActivities.map((activity) => (
+                          <div key={activity.id} className="rounded-md bg-muted/50 p-3 space-y-2">
+                            <div className="flex flex-wrap items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <p className="font-medium">{activity.title}</p>
+                                {activity.description && <p className="text-sm text-muted-foreground">{activity.description}</p>}
+                                <p className="text-xs text-muted-foreground">{activity.activity_date || "Date not set"}{activity.duration_minutes ? ` · ${activity.duration_minutes} min` : ""}</p>
+                              </div>
+                              <Badge variant={activity.status === "completed" ? "default" : activity.status === "missed" ? "destructive" : "secondary"}>{activity.status}</Badge>
+                            </div>
+                            {batch.status === "approved" && ["approved", "active"].includes(plan.status) && activity.status !== "completed" && activity.status !== "skipped" && (
+                              <div className="flex flex-wrap gap-2">
+                                <Button size="sm" variant="outline" disabled={loading} onClick={() => updateActivityProgress(activity, "completed")}>Mark complete</Button>
+                                {activity.status !== "missed" && <Button size="sm" variant="outline" disabled={loading} onClick={() => updateActivityProgress(activity, "missed")}>Mark missed</Button>}
+                                <Button size="sm" variant="ghost" disabled={loading} onClick={() => updateActivityProgress(activity, "skipped")}>Skip</Button>
+                              </div>
+                            )}
+                            {activity.status === "missed" && !(adjustmentsByActivity[activity.id] ?? []).some((a) => a.status === "pending") && (
+                              <Button size="sm" variant="outline" disabled={loading} onClick={() => suggestActivityAdjustment(plan, activity)}>Ask AI to suggest a new date</Button>
+                            )}
+                            {(adjustmentsByActivity[activity.id] ?? []).filter((a) => a.status === "pending").map((adjustment) => (
+                              <div key={adjustment.id} className="rounded-md bg-muted p-3 space-y-2">
+                                <p className="text-sm font-semibold">AI recovery suggestion: {adjustment.proposed_date}</p>
+                                <p className="text-sm">{adjustment.rationale}</p>
+                                <p className="text-xs text-muted-foreground">Nothing changes until you approve this suggestion.</p>
+                                <div className="flex flex-wrap gap-2">
+                                  <Button size="sm" disabled={loading} onClick={() => reviewActivityAdjustment(adjustment, true)}>Approve new date</Button>
+                                  <Button size="sm" variant="outline" disabled={loading} onClick={() => reviewActivityAdjustment(adjustment, false)}>Decline</Button>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        ))}
+                        {batch.status === "proposed" && ["approved", "active"].includes(plan.status) && (
+                          <Button size="sm" disabled={loading} onClick={() => approveActivityBatch(plan, batch)}>Approve batch & schedule reminders</Button>
+                        )}
+                        {batch.status === "approved" && batchActivities.some((activity) => !activity.reminder_id) && (
+                          <Button size="sm" variant="outline" disabled={loading} onClick={() => createApprovedActivityReminders(plan, batch.batch_number)}>Retry remaining reminders for this batch</Button>
+                        )}
+                      </div>
+                    );
+                  })}
+                  {(batchesByPlan[plan.id] ?? []).length === 0 && <p className="text-sm text-muted-foreground">No activity batches are saved for this plan yet.</p>}
+                  {["approved", "active"].includes(plan.status) && (batchesByPlan[plan.id] ?? []).every((batch) => batch.status === "approved") && (
+                    <div className="rounded-lg border border-dashed p-3 space-y-2">
+                      <p className="text-sm text-muted-foreground">Generate the next 2–4 weeks of activities when you're ready. The next batch builds on your recorded progress and remains a proposal until you approve it.</p>
+                      <div className="flex flex-wrap gap-2">
+                        <Button size="sm" variant="outline" disabled={loading} onClick={() => generateNextActivityBatch(plan, 14)}>Generate next 2 weeks</Button>
+                        <Button size="sm" variant="outline" disabled={loading} onClick={() => generateNextActivityBatch(plan, 28)}>Generate next 4 weeks</Button>
+                      </div>
                     </div>
-                  ))}
+                  )}
                 </div>
                 {plan.status === "draft" && <Button onClick={() => approvePlan(plan)} disabled={loading}><CalendarDays className="mr-2 h-4 w-4" />Approve plan & schedule reminders</Button>}
                 {plan.status === "approved" && <Button onClick={() => createApprovedActivityReminders(plan)} disabled={loading}><CalendarDays className="mr-2 h-4 w-4" />Create remaining activity reminders</Button>}
