@@ -43,6 +43,7 @@ Deno.serve(async (req) => {
       delivery_channels, // string[] e.g. ["email","sms"]
       email_recipients,  // string[]
       sms_recipients,    // string[] (raw phone numbers)
+      goal_activity_id,  // optional idempotency key for an approved goal activity
       // Legacy fields kept for backward compat
       emails, email, channel, phone_number,
     } = body;
@@ -118,6 +119,57 @@ Deno.serve(async (req) => {
             .from("user_plans").select("plan").eq("user_id", userId).maybeSingle();
           planType = planRow?.plan === "premium" ? "premium" : "free";
         }
+      }
+    }
+
+    // Goal activities can only create reminders for their authenticated owner and
+    // only after the parent plan has been approved. Repeated requests return the
+    // existing reminder instead of creating duplicates.
+    let goalActivityId: string | null = null;
+    if (goal_activity_id) {
+      if (!userId || typeof goal_activity_id !== "string") {
+        return err("Goal activity reminders require an authenticated account.", 401);
+      }
+      goalActivityId = goal_activity_id;
+      const { data: activity, error: activityError } = await supabase
+        .from("goal_activities")
+        .select("id, plan_id, reminder_id")
+        .eq("id", goalActivityId)
+        .eq("user_id", userId)
+        .maybeSingle();
+      if (activityError) throw activityError;
+      if (!activity) return err("Goal activity not found.", 404);
+
+      const { data: plan, error: planError } = await supabase
+        .from("goal_plans")
+        .select("status")
+        .eq("id", activity.plan_id)
+        .eq("user_id", userId)
+        .maybeSingle();
+      if (planError) throw planError;
+      if (plan?.status !== "approved" && plan?.status !== "active") {
+        return err("Approve the goal plan before scheduling its activities.", 403);
+      }
+
+      let existingReminder = null;
+      if (activity.reminder_id) {
+        const { data } = await supabase.from("reminders").select("*")
+          .eq("id", activity.reminder_id).eq("user_id", userId).maybeSingle();
+        existingReminder = data;
+      }
+      if (!existingReminder) {
+        const { data } = await supabase.from("reminders").select("*")
+          .eq("goal_activity_id", goalActivityId).eq("user_id", userId).maybeSingle();
+        existingReminder = data;
+      }
+      if (existingReminder) {
+        await supabase.from("goal_activities").update({
+          reminder_id: existingReminder.id, status: "approved",
+        }).eq("id", goalActivityId).eq("user_id", userId);
+        return new Response(JSON.stringify({
+          success: true, reminder: existingReminder, already_exists: true,
+          message: "This goal activity already has a reminder.",
+        }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
       }
     }
 
@@ -203,6 +255,7 @@ Deno.serve(async (req) => {
     // Insert reminder
     const { data, error } = await supabase.from("reminders").insert({
       user_id: userId,
+      goal_activity_id: goalActivityId,
       guest_id: isGuest ? guest_id : null,
       is_guest: isGuest,
       title,
@@ -224,7 +277,29 @@ Deno.serve(async (req) => {
       sms_estimated_credits: smsEstimatedCredits,
     }).select().single();
 
-    if (error) throw error;
+    if (error) {
+      // A concurrent retry may have inserted the same activity reminder first.
+      if (goalActivityId && error.code === "23505") {
+        const { data: existing } = await supabase.from("reminders").select("*")
+          .eq("goal_activity_id", goalActivityId).eq("user_id", userId).maybeSingle();
+        if (existing) {
+          await supabase.from("goal_activities").update({
+            reminder_id: existing.id, status: "approved",
+          }).eq("id", goalActivityId).eq("user_id", userId);
+          return new Response(JSON.stringify({ success: true, reminder: existing, already_exists: true }), {
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        }
+      }
+      throw error;
+    }
+
+    if (goalActivityId) {
+      const { error: linkError } = await supabase.from("goal_activities").update({
+        reminder_id: data.id, status: "approved",
+      }).eq("id", goalActivityId).eq("user_id", userId);
+      if (linkError) throw linkError;
+    }
 
     // Insert email recipient rows
     if (hasEmail && emailRecipients.length > 0) {
