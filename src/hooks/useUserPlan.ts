@@ -71,7 +71,7 @@ export function useUserPlan() {
     gcTime: 30 * 60 * 1000,
   });
 
-  const plan: PlanType = userId ? (data ?? "free") : "guest";
+  const plan: PlanType = userId ? (data ?? (isLoading ? "guest" : "free")) : "guest";
   const limits = PLAN_LIMITS[plan];
 
   return {
