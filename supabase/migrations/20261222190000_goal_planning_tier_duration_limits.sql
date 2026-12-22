@@ -8,7 +8,11 @@ ALTER TABLE public.feature_access_policies
   ADD COLUMN IF NOT EXISTS premium_max_goal_duration_days integer NULL
     CHECK (premium_max_goal_duration_days IS NULL OR premium_max_goal_duration_days >= 1);
 
--- Free defaults to a 3-day maximum. Premium is unlimited unless an admin sets a cap.
+-- Free defaults to a 3-day maximum for this and any future Goal Planning policy row.
+ALTER TABLE public.feature_access_policies
+  ALTER COLUMN free_max_goal_duration_days SET DEFAULT 3;
+
+-- Premium is unlimited unless an admin sets a cap.
 UPDATE public.feature_access_policies
 SET free_max_goal_duration_days = COALESCE(free_max_goal_duration_days, 3)
 WHERE feature_key = 'ai.goal_planning';
