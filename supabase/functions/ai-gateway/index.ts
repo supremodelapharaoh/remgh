@@ -212,9 +212,9 @@ Deno.serve(async (req) => {
         output_tokens: Number.isFinite(Number(usage.completion_tokens)) ? Number(usage.completion_tokens) : null,
       },
       entitlement: {
-        tier: entitlement.tier,
-        remaining_uses: entitlement.remaining_uses,
-        expires_at: entitlement.expires_at,
+        tier: consumedEntitlement.tier,
+        remaining_uses: consumedEntitlement.remaining_uses,
+        expires_at: consumedEntitlement.expires_at,
       },
     });
   } catch (error) {
