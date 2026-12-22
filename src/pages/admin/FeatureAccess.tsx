@@ -153,8 +153,8 @@ export default function FeatureAccess() {
                   <TableCell><Badge variant={policy.free_enabled ? "outline" : "secondary"}>{policy.free_enabled ? "Allowed" : "Blocked"}</Badge></TableCell>
                   <TableCell><Badge variant={policy.premium_enabled ? "outline" : "secondary"}>{policy.premium_enabled ? "Allowed" : "Blocked"}</Badge></TableCell>
                   <TableCell className="text-sm">
-                    <div>Free: {policy.free_duration_days === null ? "Unlimited" : policy.free_duration_days + " days"}</div>
-                    <div>Premium: {policy.premium_duration_days === null ? "Unlimited" : policy.premium_duration_days + " days"}</div>
+                    <div>Free: {(policy.free_duration_days === null || policy.free_duration_days === 0) ? "Unlimited" : policy.free_duration_days + " days"}</div>
+                    <div>Premium: {(policy.premium_duration_days === null || policy.premium_duration_days === 0) ? "Unlimited" : policy.premium_duration_days + " days"}</div>
                   </TableCell>
                   <TableCell className="text-right">
                     <Button variant="outline" size="sm" onClick={() => setEditing({ ...policy })}>Configure</Button>
