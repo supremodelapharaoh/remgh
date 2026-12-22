@@ -11,7 +11,7 @@ export function useIsAdmin() {
     queryFn: async () => {
       const { data, error } = await (supabase.from("user_roles" as any) as any)
         .select("role")
-        .eq("user_id", userId)
+        .eq("user_id", userId!)
         .eq("role", "admin")
         .maybeSingle();
 
