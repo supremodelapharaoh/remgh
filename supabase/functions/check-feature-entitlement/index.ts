@@ -107,10 +107,25 @@ Deno.serve(async (req) => {
       if (existingError) throw existingError;
       access = existing;
 
+      if (access && (markFirstUse || consumeUsage) && !access.first_used_at) {
+        const firstUseAt = new Date().toISOString();
+        const { data: updatedAccess, error: firstUseError } = await admin
+          .from("user_feature_access")
+          .update({ first_used_at: firstUseAt, updated_at: firstUseAt })
+          .eq("user_id", userId)
+          .eq("feature_key", featureKey)
+          .eq("tier", tier)
+          .select("*")
+          .single();
+        if (firstUseError) throw firstUseError;
+        access = updatedAccess;
+      }
+
       if (!access) {
-        const startAt = policy.duration_start_mode === "registration"
+        const firstUseAt = markFirstUse || consumeUsage ? new Date().toISOString() : null;
+        const startAt = policy.duration_start_mode === "registration" && durationDays !== null
           ? authData.user.created_at
-          : new Date().toISOString();
+          : firstUseAt ?? new Date().toISOString();
         const expiresAt = durationDays === null ? null : addDays(startAt, durationDays);
 
         const { error: insertError } = await admin
@@ -119,7 +134,7 @@ Deno.serve(async (req) => {
             user_id: userId,
             feature_key: featureKey,
             tier,
-            first_used_at: policy.duration_start_mode === "first_use" ? startAt : null,
+            first_used_at: firstUseAt,
             starts_at: startAt,
             expires_at: expiresAt,
           }, { onConflict: "user_id,feature_key,tier", ignoreDuplicates: true });
