@@ -9,7 +9,7 @@ import {
 } from "@/components/ui/sidebar";
 import { NavLink } from "@/components/NavLink";
 import {
-  LayoutDashboard, Bell, Users, Mail, FileText, ScrollText, Shield, ArrowLeft, Plug, ShieldCheck, SlidersHorizontal,
+  LayoutDashboard, Bell, Users, Mail, FileText, ScrollText, Shield, ArrowLeft, Plug, ShieldCheck, SlidersHorizontal, Bot,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -23,6 +23,7 @@ const adminItems = [
   { title: "Logs", url: "/admin/logs", icon: ScrollText },
   { title: "Integrations", url: "/admin/integrations", icon: Plug },
   { title: "Feature Access", url: "/admin/feature-access", icon: SlidersHorizontal },
+  { title: "AI Gateway", url: "/admin/ai-gateway", icon: Bot },
   { title: "Guest Controls", url: "/admin/guests", icon: Shield },
 ];
 
