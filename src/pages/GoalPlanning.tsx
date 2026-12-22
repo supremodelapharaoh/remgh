@@ -431,6 +431,17 @@ export default function GoalPlanning() {
       toast({ title: "Approve the previous batch first", description: "New activity batches are generated in sequence.", variant: "destructive" });
       return;
     }
+    const outstandingReminders = (activitiesByPlan[plan.id] ?? []).filter(
+      (activity) => activity.batch_number === lastBatch.batch_number && !activity.reminder_id,
+    );
+    if (outstandingReminders.length > 0) {
+      toast({
+        title: "Finish scheduling the previous batch first",
+        description: `${outstandingReminders.length} activity reminder(s) are still unlinked. Retry reminders for the previous batch before generating another batch.`,
+        variant: "destructive",
+      });
+      return;
+    }
     const batchNumber = lastBatch.batch_number + 1;
     const planStart = plan.created_at.slice(0, 10);
     const durationEnd = addDays(planStart, Math.max(0, plan.duration_days - 1));
@@ -536,6 +547,7 @@ export default function GoalPlanning() {
       await createApprovedActivityReminders(plan, batch.batch_number);
     } catch (error: any) {
       toast({ title: "Could not approve this batch", description: error.message || "Please try again.", variant: "destructive" });
+    } finally {
       setLoading(false);
     }
   }
