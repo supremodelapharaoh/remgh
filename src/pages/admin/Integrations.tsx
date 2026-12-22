@@ -17,6 +17,7 @@ import { useAuth } from "@/lib/auth";
 
 const SECRET_KEYS = [
   "ARKESEL_API_KEY",
+  "ARKESEL_SCHEDULE_API_URL",
   "RESEND_API_KEY",
   "FROM_EMAIL",
   "TURNSTILE_SITE_KEY",
@@ -286,7 +287,7 @@ export default function Integrations() {
         <Card>
           <CardHeader>
             <CardTitle className="text-base">Integration Keys</CardTitle>
-            <CardDescription>Manage API keys and credentials for third-party services.</CardDescription>
+            <CardDescription>Manage API keys, credentials, and provider endpoints. For ARKESEL_SCHEDULE_API_URL, use the full Arkesel SMS V1 scheduling endpoint (default: https://sms.arkesel.com/sms/api).</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="divide-y">
