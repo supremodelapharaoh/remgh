@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { useUserPlan } from "@/hooks/useUserPlan";
+import { useUserWalletBalance } from "@/hooks/useUserWalletBalance";
 import { getGuestId } from "@/lib/guest";
 import Turnstile from "@/components/Turnstile";
 import EmailTagInput from "@/components/EmailTagInput";
@@ -84,7 +85,7 @@ export default function CreateReminder() {
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
   const [captchaSiteKey, setCaptchaSiteKey] = useState("");
   const [gateModal, setGateModal] = useState<{ open: boolean; variant: "guest" | "upgrade" }>({ open: false, variant: "guest" });
-  const [walletBalance, setWalletBalance] = useState<number | null>(null);
+  const { walletBalance } = useUserWalletBalance();
 
   // Restore draft on mount
   useEffect(() => {
@@ -115,12 +116,6 @@ export default function CreateReminder() {
 
   useEffect(() => {
     if (user?.email && emailRecipients.length === 0) setEmailRecipients([user.email]);
-  }, [user]);
-
-  useEffect(() => {
-    if (!user) return;
-    supabase.from("user_wallets").select("balance").eq("user_id", user.id).maybeSingle()
-      .then(({ data }) => setWalletBalance(data?.balance ?? 0));
   }, [user]);
 
   useEffect(() => {
