@@ -194,8 +194,9 @@ export default function GoalPlanning() {
         },
       });
       const plan = parseJson(response.content);
-      if (!Array.isArray(plan.milestones) || !Array.isArray(plan.activities)) {
-        throw new Error("The AI returned an incomplete roadmap. Please try again.");
+      if (!Array.isArray(plan.milestones) || !Array.isArray(plan.activities) ||
+          plan.activities.length < 1 || plan.activities.length > 40) {
+        throw new Error("The AI returned an incomplete roadmap or an invalid first activity batch. Please try again.");
       }
       const { data: saved, error: saveError } = await supabase.from("goal_plans").insert({
         user_id: user.id, title: String(plan.title || goal).slice(0, 180), category,
@@ -217,14 +218,22 @@ export default function GoalPlanning() {
       const { data: milestones, error: milestoneError } = await supabase.from("goal_milestones").insert(milestoneRows).select("id");
       if (milestoneError) throw milestoneError;
 
-      const activityRows = plan.activities.map((a: any, index: number) => ({
-        plan_id: saved.id, user_id: user.id,
-        milestone_id: Number.isInteger(a.milestone_index) ? milestones?.[a.milestone_index]?.id ?? null : null,
-        title: String(a.title || `Activity ${index + 1}`), description: String(a.description || ""),
-        activity_date: new Date(Date.parse(`${todayDate}T00:00:00Z`) + Math.max(0, Math.min(firstBatchDays - 1, Number(a.day_offset) || 0)) * 86400000).toISOString().slice(0, 10),
-        duration_minutes: Number.isInteger(a.duration_minutes) ? Math.max(1, Math.min(1440, a.duration_minutes)) : null,
-        batch_number: 1, sequence: index,
-      }));
+      const activityRows = plan.activities.map((a: any, index: number) => {
+        const offset = Number(a.day_offset);
+        const minutes = Number(a.duration_minutes);
+        if (!String(a.title || "").trim() || !Number.isInteger(offset) || offset < 0 || offset >= firstBatchDays ||
+            !Number.isInteger(minutes) || minutes < 1 || minutes > 1440) {
+          throw new Error(`Activity ${index + 1} has an invalid title, date offset, or duration. Please regenerate the roadmap.`);
+        }
+        return {
+          plan_id: saved.id, user_id: user.id,
+          milestone_id: Number.isInteger(a.milestone_index) ? milestones?.[a.milestone_index]?.id ?? null : null,
+          title: String(a.title).trim().slice(0, 180), description: String(a.description || "").trim().slice(0, 3000),
+          activity_date: new Date(Date.parse(`${todayDate}T00:00:00Z`) + offset * 86400000).toISOString().slice(0, 10),
+          duration_minutes: minutes,
+          batch_number: 1, sequence: index,
+        };
+      });
       const { error: activityError } = await supabase.from("goal_activities").insert(activityRows);
       if (activityError) throw activityError;
       const batchStart = todayDate;
