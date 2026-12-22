@@ -256,9 +256,14 @@ export default function GoalPlanning() {
         output_schema: { proposed_date: "YYYY-MM-DD", rationale: "string" },
       });
       const suggestion = parseJson(response.content);
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(suggestion.proposed_date || "")) ||
-          Number.isNaN(new Date(`${suggestion.proposed_date}T00:00:00`).getTime())) {
-        throw new Error("The AI did not return a valid proposed date. Please try again.");
+      const proposedDate = String(suggestion.proposed_date || "");
+      const parsedProposedDate = new Date(`${proposedDate}T00:00:00`);
+      const todayInGhana = new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Accra" });
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(proposedDate) ||
+          Number.isNaN(parsedProposedDate.getTime()) ||
+          parsedProposedDate.toISOString().slice(0, 10) !== proposedDate ||
+          proposedDate < todayInGhana) {
+        throw new Error("The AI did not return a valid future date. Please try again.");
       }
       const { error } = await supabase.from("goal_activity_adjustments").insert({
         user_id: user.id, plan_id: plan.id, activity_id: activity.id,
