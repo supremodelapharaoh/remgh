@@ -161,15 +161,12 @@ Deno.serve(async (req) => {
       }
 
       case "update_ai_gateway_settings": {
-        const allowedModels = [
-          "google/gemini-3.1-flash-lite",
-          "google/gemini-3.8-flash",
-          "openai/gpt-6-luna",
-        ];
-        const { enabled, default_model, max_output_tokens, max_input_characters,
+        // Lovable AI is the only supported runtime service. Keep the underlying
+        // model choice server-side; administrators only control safety limits.
+        const MANAGED_MODEL = "google/gemini-3.1-flash-lite";
+        const { enabled, max_output_tokens, max_input_characters,
           max_requests_per_user_month, max_requests_per_user_day, max_requests_global_day } = params;
         if (typeof enabled !== "boolean") throw new Error("enabled must be a boolean");
-        if (!allowedModels.includes(default_model)) throw new Error("Unsupported AI model");
         const integerFields: Record<string, number> = {
           max_output_tokens, max_input_characters, max_requests_per_user_month,
           max_requests_per_user_day, max_requests_global_day,
@@ -191,12 +188,12 @@ Deno.serve(async (req) => {
           .from("ai_gateway_settings").select("*").eq("id", true).single();
         if (readError) throw readError;
         const { data, error } = await adminClient.from("ai_gateway_settings").update({
-          enabled, default_model, ...integerFields,
+          enabled, default_model: MANAGED_MODEL, ...integerFields,
           updated_at: new Date().toISOString(), updated_by: user.id,
         }).eq("id", true).select("*").single();
         if (error) throw error;
         await auditLog(adminClient, user.id, "update_ai_gateway_settings", "ai_gateway_settings", {
-          enabled, default_model, changed_fields: Object.keys(integerFields),
+          enabled, service: "lovable_ai", changed_fields: Object.keys(integerFields),
           previous_enabled: oldSettings.enabled,
         });
         return json({ success: true, settings: data });
