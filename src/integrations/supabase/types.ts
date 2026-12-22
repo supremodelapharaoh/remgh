@@ -10,7 +10,7 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "14.5"
+    PostgrestVersion: "14.1"
   }
   public: {
     Tables: {
@@ -27,6 +27,7 @@ export type Database = {
           updated_by: string | null
           user_sms_daily_limit: number
         }
+        ComputedFields: never
         Insert: {
           default_channel?: string
           guest_daily_reminder_limit?: number
@@ -62,6 +63,7 @@ export type Database = {
           metadata: Json | null
           target: string | null
         }
+        ComputedFields: never
         Insert: {
           action: string
           actor_user_id?: string | null
@@ -91,6 +93,7 @@ export type Database = {
           reminder_id: string | null
           status: string
         }
+        ComputedFields: never
         Insert: {
           channel: string
           created_at?: string
@@ -121,6 +124,7 @@ export type Database = {
           updated_by: string | null
           value: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           name: string
@@ -148,6 +152,7 @@ export type Database = {
           reference: string
           status: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           created_at?: string
@@ -179,6 +184,7 @@ export type Database = {
           phone_number: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           email?: string | null
@@ -206,6 +212,7 @@ export type Database = {
           metadata: Json | null
           reminder_recipient_id: string
         }
+        ComputedFields: never
         Insert: {
           action: string
           created_at?: string
@@ -250,6 +257,7 @@ export type Database = {
           status: string
           stop_alerts: boolean
         }
+        ComputedFields: never
         Insert: {
           acknowledged_at?: string | null
           action_token?: string | null
@@ -323,6 +331,7 @@ export type Database = {
           updated_at: string
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           channel?: string
           created_at?: string
@@ -390,6 +399,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           last_reference?: string | null
           paystack_customer_code?: string | null
@@ -414,6 +424,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           plan?: string
           updated_at?: string
@@ -433,6 +444,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -455,6 +467,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           disabled_at?: string | null
           disabled_by?: string | null
@@ -477,6 +490,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           balance?: number
           updated_at?: string
@@ -499,6 +513,7 @@ export type Database = {
           type: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           created_at?: string
