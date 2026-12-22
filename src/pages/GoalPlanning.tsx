@@ -56,7 +56,8 @@ export default function GoalPlanning() {
   const [fetching, setFetching] = useState(true);
   const [profileSaved, setProfileSaved] = useState(false);
   const [goalAccess, setGoalAccess] = useState<FeatureEntitlement | null>(null);
-  const maxGoalDuration = goalAccess?.max_goal_duration_days ?? 3;
+  const maxGoalDuration = goalAccess?.max_goal_duration_days ?? (goalAccess?.tier === "premium" ? 3650 : 3);
+  const hasConfiguredGoalDurationCap = goalAccess?.max_goal_duration_days != null;
 
   async function load() {
     if (!user) return;
@@ -111,7 +112,7 @@ export default function GoalPlanning() {
       // when the roadmap is saved, so a browser-side change cannot bypass the cap.
       const latestEntitlement = await checkFeatureEntitlement("ai.goal_planning");
       if (!latestEntitlement.allowed) throw new Error(latestEntitlement.upgrade_message || "Goal Planning is not enabled for your account.");
-      const latestMax = latestEntitlement.max_goal_duration_days ?? 3;
+      const latestMax = latestEntitlement.max_goal_duration_days ?? (latestEntitlement.tier === "premium" ? 3650 : 3);
       if (requestedDuration > latestMax) throw new Error(`Your plan allows a maximum goal duration of ${latestMax} day(s).`);
       const profile = {
         strengths: split(strengths), skills: split(skills), experience, interests: split(interests),
@@ -314,7 +315,7 @@ export default function GoalPlanning() {
           <CardContent className="grid gap-4 md:grid-cols-2">
             <div className="space-y-2 md:col-span-2"><Label>What do you want to achieve?</Label><Textarea value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="Describe the result you want, why it matters, and what success would look like." rows={3} /></div>
             <div className="space-y-2"><Label>Goal category</Label><Select value={category} onValueChange={setCategory}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{categories.map((c) => <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>)}</SelectContent></Select></div>
-            <div className="space-y-2"><Label>Planning duration (days)</Label><Input type="number" min="1" max={maxGoalDuration} value={duration} onChange={(e) => setDuration(e.target.value)} /><p className="text-xs text-muted-foreground">Your current plan allows up to {maxGoalDuration} day(s) per goal.</p></div>
+            <div className="space-y-2"><Label>Planning duration (days)</Label><Input type="number" min="1" max={maxGoalDuration} value={duration} onChange={(e) => setDuration(e.target.value)} /><p className="text-xs text-muted-foreground">{hasConfiguredGoalDurationCap ? `Your current plan allows up to ${maxGoalDuration} day(s) per goal.` : goalAccess?.tier === "premium" ? "Your Premium plan has no configured goal-duration cap." : `Your current plan allows up to ${maxGoalDuration} day(s) per goal.`}</p></div>
             <div className="space-y-2"><Label>Target date (optional)</Label><Input type="date" value={targetDate} onChange={(e) => setTargetDate(e.target.value)} /></div>
             <div className="space-y-2"><Label>Hours available each week</Label><Input type="number" min="0" max="168" value={hours} onChange={(e) => setHours(e.target.value)} /></div>
           </CardContent>
