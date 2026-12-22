@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 
@@ -105,8 +104,8 @@ export default function AiGatewayAdmin() {
         <div className="flex items-center gap-2">
           <Bot className="h-6 w-6 text-primary" />
           <div>
-            <h1 className="text-2xl font-bold">AI Gateway</h1>
-            <p className="text-sm text-muted-foreground">Lovable-managed AI, central controls and request monitoring.</p>
+            <h1 className="text-2xl font-bold">Lovable AI</h1>
+            <p className="text-sm text-muted-foreground">Lovable-managed AI service, central RemGH controls and request monitoring.</p>
           </div>
         </div>
         <Button variant="outline" onClick={load}><RefreshCw className="mr-2 h-4 w-4" />Refresh</Button>
@@ -114,7 +113,7 @@ export default function AiGatewayAdmin() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base flex items-center gap-2"><ShieldAlert className="h-4 w-4" />Gateway controls</CardTitle>
+          <CardTitle className="text-base flex items-center gap-2"><ShieldAlert className="h-4 w-4" />Lovable AI controls</CardTitle>
           <CardDescription>These controls apply to all RemGH AI features. The master switch is off by default.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-5">
@@ -126,18 +125,11 @@ export default function AiGatewayAdmin() {
             <Switch checked={settings.enabled} onCheckedChange={(enabled) => setSettings({ ...settings, enabled })} />
           </div>
 
+          <div className="rounded-lg border p-4 space-y-1">
+            <p className="font-medium">AI service: Lovable AI</p>
+            <p className="text-sm text-muted-foreground">Lovable manages the model routing and project credential. RemGH does not offer separate Gemini, GPT or other provider selection here.</p>
+          </div>
           <div className="grid gap-4 md:grid-cols-2">
-            <div className="space-y-1">
-              <Label>Default model</Label>
-              <Select value={settings.default_model} onValueChange={(default_model) => setSettings({ ...settings, default_model })}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="google/gemini-3.1-flash-lite">Gemini 3.1 Flash Lite — lower-cost default</SelectItem>
-                  <SelectItem value="google/gemini-3.8-flash">Gemini 3.8 Flash — higher capability</SelectItem>
-                  <SelectItem value="openai/gpt-6-luna">GPT-6 Luna — general-purpose</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
             {numberField("max_output_tokens", "Maximum output tokens", 128, 8192, "Caps the response size per AI request.")}
             {numberField("max_input_characters", "Maximum input characters", 500, 100000, "Rejects oversized user input before calling Lovable AI.")}
             {numberField("max_requests_per_user_day", "Requests per user per day", 0, 10000, "Zero blocks all user requests.")}
@@ -151,7 +143,7 @@ export default function AiGatewayAdmin() {
             </Button>
           </div>
           <p className="text-xs text-muted-foreground">
-            Lovable manages the project AI credential. No OpenAI, Google or Anthropic API key is required.
+            Lovable manages the project AI credential and model routing. No separate provider API key or provider account is required.
             Actual AI credit usage is measured by Lovable and is not converted into currency in this ledger.
           </p>
         </CardContent>
@@ -166,7 +158,7 @@ export default function AiGatewayAdmin() {
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead><tr className="border-b text-left text-muted-foreground">
-                <th className="py-2 pr-3">Date</th><th className="py-2 pr-3">Feature</th><th className="py-2 pr-3">Model</th>
+                <th className="py-2 pr-3">Date</th><th className="py-2 pr-3">Feature</th><th className="py-2 pr-3">AI service</th>
                 <th className="py-2 pr-3">Status</th><th className="py-2 pr-3">Tokens in/out</th><th className="py-2 pr-3">Time</th><th className="py-2">Error</th>
               </tr></thead>
               <tbody>
@@ -174,7 +166,7 @@ export default function AiGatewayAdmin() {
                   <tr key={row.id} className="border-b last:border-0">
                     <td className="py-2 pr-3 whitespace-nowrap">{new Date(row.created_at).toLocaleString()}</td>
                     <td className="py-2 pr-3">{row.feature_key.replace("ai.", "")}</td>
-                    <td className="py-2 pr-3 whitespace-nowrap">{row.model}</td>
+                    <td className="py-2 pr-3 whitespace-nowrap">Lovable AI</td>
                     <td className="py-2 pr-3"><Badge variant={row.status === "succeeded" ? "default" : row.status === "pending" ? "secondary" : "destructive"}>{row.status}</Badge></td>
                     <td className="py-2 pr-3 tabular-nums">{row.input_tokens ?? "—"} / {row.output_tokens ?? "—"}</td>
                     <td className="py-2 pr-3 tabular-nums">{row.latency_ms === null ? "—" : `${row.latency_ms} ms`}</td>
