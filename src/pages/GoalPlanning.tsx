@@ -577,6 +577,61 @@ export default function GoalPlanning() {
     }
   }
 
+
+  async function proposeRoadmapRegeneration(plan: GoalPlan) {
+    if (!user || !goalAccess?.allowed) return;
+    setLoading(true);
+    try {
+      const [{ data: milestones, error: milestoneError }, { data: activities, error: activityError }, { data: profile }] = await Promise.all([
+        supabase.from("goal_milestones").select("title,description,target_date,sequence").eq("plan_id", plan.id).eq("user_id", user.id).order("sequence"),
+        supabase.from("goal_activities").select("title,description,activity_date,duration_minutes,status,batch_number").eq("plan_id", plan.id).eq("user_id", user.id).order("activity_date"),
+        supabase.from("goal_planning_profiles").select("*").eq("user_id", user.id).maybeSingle(),
+      ]);
+      if (milestoneError) throw milestoneError;
+      if (activityError) throw activityError;
+      const response = await requestRemGhAi("goal_planning", {
+        task: "Propose a refreshed strategic roadmap for this existing goal. Return only valid JSON. Do not change the goal duration, target date, milestones table, existing activities, activity dates, or reminders.",
+        current_goal: { title: plan.title, statement: plan.goal_statement, category: plan.category, duration_days: plan.duration_days, target_date: plan.target_date },
+        current_assessment: plan.assessment, current_roadmap: plan.roadmap, milestones: milestones ?? [],
+        activity_progress: (activities ?? []).map((a) => ({ title: a.title, date: a.activity_date, status: a.status, batch: a.batch_number })),
+        user_profile: profile ?? {},
+        rules: ["Build on completed progress and account for missed or skipped work.", "Keep the existing goal outcome and timeline unchanged.", "Do not repeat completed work as new tasks.", "Identify updated feasibility, advantages, gaps, risks and assumptions.", "This is a proposal only; do not claim that any data or reminders have changed."],
+        output_schema: { title: "string", rationale: "string", assessment: { feasibility: "low|medium|high", feasibility_explanation: "string", advantages: ["string"], gaps: ["string"], risks: ["string"], assumptions: ["string"] }, roadmap: { milestones: [{ title: "string", description: "string", day_offset: "integer" }], next_review_in_days: "integer" } },
+      });
+      const proposed = parseJson(response.content);
+      if (!proposed.title || !Array.isArray(proposed.roadmap?.milestones) || !proposed.roadmap.milestones.length || !proposed.assessment) throw new Error("The AI returned an incomplete roadmap proposal. Please try again.");
+      const { error } = await supabase.from("goal_plan_regeneration_proposals").insert({
+        plan_id: plan.id, user_id: user.id, proposed_title: String(proposed.title).slice(0, 180),
+        proposed_assessment: proposed.assessment, proposed_roadmap: proposed.roadmap, rationale: String(proposed.rationale || "Updated strategic roadmap proposal."),
+      });
+      if (error) throw error;
+      toast({ title: "Roadmap revision proposed", description: "Your current roadmap remains unchanged until you approve the proposal." });
+      await load();
+    } catch (error: any) {
+      toast({ title: "Could not prepare roadmap revision", description: error.message || "Please try again.", variant: "destructive" });
+    } finally { setLoading(false); }
+  }
+
+  async function reviewRoadmapProposal(proposal: GoalPlanProposal, approve: boolean) {
+    if (!user || proposal.status !== "pending") return;
+    setLoading(true);
+    try {
+      if (approve) {
+        const { data, error } = await supabase.rpc("approve_goal_plan_regeneration", { p_proposal_id: proposal.id });
+        if (error) throw error;
+        const result = data as { archived_version?: number; current_version?: number } | null;
+        toast({ title: "Roadmap revision approved", description: `Previous roadmap archived as version ${result?.archived_version ?? "—"}. Current version is ${result?.current_version ?? "updated"}. Existing activities and reminders were preserved.` });
+      } else {
+        const { error } = await supabase.from("goal_plan_regeneration_proposals").update({ status: "rejected", reviewed_at: new Date().toISOString() }).eq("id", proposal.id).eq("user_id", user.id).eq("status", "pending");
+        if (error) throw error;
+        toast({ title: "Roadmap proposal declined", description: "Your current roadmap remains unchanged." });
+      }
+      await load();
+    } catch (error: any) {
+      toast({ title: "Could not review roadmap proposal", description: error.message || "Please try again.", variant: "destructive" });
+    } finally { setLoading(false); }
+  }
+
   if (fetching) return <div className="min-h-screen"><AppHeader /><div className="flex justify-center py-20"><Loader2 className="animate-spin" /></div></div>;
 
 
