@@ -13,6 +13,7 @@ export interface FeatureEntitlement {
   feature_key?: string;
   expires_at?: string | null;
   usage_limit?: number | null;
+  max_goal_duration_days?: number | null;
   usage_count?: number;
   remaining_uses?: number | null;
   can_view_history?: boolean;

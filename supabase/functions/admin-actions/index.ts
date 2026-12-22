@@ -90,6 +90,7 @@ Deno.serve(async (req) => {
           "free_enabled", "premium_enabled",
           "free_duration_days", "premium_duration_days",
           "free_usage_limit", "premium_usage_limit",
+          "free_max_goal_duration_days", "premium_max_goal_duration_days",
           "duration_start_mode", "expiry_behavior",
           "locked_screen_behavior", "upgrade_message",
         ];
@@ -106,7 +107,7 @@ Deno.serve(async (req) => {
             throw new Error(`${field} must be a boolean`);
           }
         }
-        for (const field of ["free_duration_days", "premium_duration_days", "free_usage_limit", "premium_usage_limit"]) {
+        for (const field of ["free_duration_days", "premium_duration_days", "free_usage_limit", "premium_usage_limit", "free_max_goal_duration_days", "premium_max_goal_duration_days"]) {
           const value = updates[field];
           if (field in updates && value !== null && (!Number.isInteger(value) || Number(value) < 0)) {
             throw new Error(`${field} must be a non-negative integer or null`);

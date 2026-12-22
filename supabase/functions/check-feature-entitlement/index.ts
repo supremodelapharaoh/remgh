@@ -73,14 +73,23 @@ Deno.serve(async (req) => {
       ? "premium"
       : userPlan?.plan === "premium" ? "premium" : "free";
 
+    const maxGoalDurationDays = featureKey === "ai.goal_planning"
+      ? (policy[tier + "_max_goal_duration_days"] as number | null)
+      : null;
+
     if (!policy.feature_enabled) {
-      return json({ allowed: false, reason: "feature_disabled", tier, policy });
+      return json({
+        allowed: false, reason: "feature_disabled", tier,
+        max_goal_duration_days: maxGoalDurationDays,
+        upgrade_message: policy.upgrade_message, policy,
+      });
     }
     if (!policy[tier + "_enabled"]) {
       return json({
         allowed: false,
         reason: "tier_not_enabled",
         tier,
+        max_goal_duration_days: maxGoalDurationDays,
         locked_screen_behavior: policy.locked_screen_behavior,
         upgrade_message: policy.upgrade_message,
       });
@@ -218,6 +227,7 @@ Deno.serve(async (req) => {
       allowed: true,
       tier,
       feature_key: featureKey,
+      max_goal_duration_days: maxGoalDurationDays,
       expires_at: access?.expires_at ?? null,
       usage_limit: usageLimit,
       usage_count: usageCount,
@@ -226,6 +236,7 @@ Deno.serve(async (req) => {
         expiry_behavior: policy.expiry_behavior,
         locked_screen_behavior: policy.locked_screen_behavior,
         upgrade_message: policy.upgrade_message,
+        max_goal_duration_days: maxGoalDurationDays,
       },
     });
   } catch (error) {
