@@ -27,7 +27,7 @@ Deno.serve(async (req) => {
 
   const startedAt = Date.now();
   let ledgerId: string | null = null;
-  let admin: ReturnType<typeof createClient> | null = null;
+  let admin: any = null;
 
   try {
     const supabaseUrl = Deno.env.get("SUPABASE_URL");
@@ -84,7 +84,7 @@ Deno.serve(async (req) => {
       body: JSON.stringify({
         feature_key: prompt.feature_key,
         mark_first_use: true,
-        consume_usage: true,
+        consume_usage: false,
       }),
     });
     const entitlement = await entitlementResponse.json().catch(() => ({}));
@@ -116,6 +116,35 @@ Deno.serve(async (req) => {
       }, 429);
     }
     ledgerId = reserved.ledger_id;
+
+    // Consume the feature-specific allowance only after the central gateway
+    // has reserved a request slot. If this fails, close the reservation as blocked.
+    const consumeResponse = await fetch(`${supabaseUrl}/functions/v1/check-feature-entitlement`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        apikey: anonKey,
+        Authorization: authHeader,
+      },
+      body: JSON.stringify({
+        feature_key: prompt.feature_key,
+        mark_first_use: true,
+        consume_usage: true,
+      }),
+    });
+    const consumedEntitlement = await consumeResponse.json().catch(() => ({}));
+    if (!consumeResponse.ok || consumedEntitlement.allowed !== true) {
+      await admin.from("ai_usage_ledger").update({
+        status: "blocked",
+        error_code: consumedEntitlement.reason || "feature_access_denied",
+        completed_at: new Date().toISOString(),
+      }).eq("id", ledgerId);
+      ledgerId = null;
+      return json({
+        error: consumedEntitlement.upgrade_message || "You do not currently have access to this AI feature.",
+        code: consumedEntitlement.reason || "feature_access_denied",
+      }, 403);
+    }
 
     const gatewayResponse = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
       method: "POST",
