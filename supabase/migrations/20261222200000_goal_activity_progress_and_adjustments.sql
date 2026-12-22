@@ -28,7 +28,7 @@ CREATE POLICY "Users manage own goal activity adjustments"
     AND EXISTS (
       SELECT 1 FROM public.goal_activities a
       JOIN public.goal_plans p ON p.id = a.plan_id
-      WHERE a.id = activity_id AND a.plan_id = plan_id
+      WHERE a.id = goal_activity_adjustments.activity_id AND a.plan_id = goal_activity_adjustments.plan_id
         AND a.user_id = auth.uid() AND p.user_id = auth.uid()
     )
   );
