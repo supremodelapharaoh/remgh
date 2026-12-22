@@ -415,8 +415,13 @@ export default function GoalPlanning() {
       toast({ title: "Approval failed", description: error.message, variant: "destructive" });
       return;
     }
-    await supabase.from("goal_activity_batches").update({ status: "approved", approved_at: approvedAt })
-      .eq("plan_id", plan.id).eq("batch_number", 1).eq("status", "proposed");
+    const { error: batchApprovalError } = await supabase.from("goal_activity_batches").update({
+      status: "approved", approved_at: approvedAt,
+    }).eq("plan_id", plan.id).eq("batch_number", 1).eq("status", "proposed");
+    if (batchApprovalError) {
+      toast({ title: "Batch approval failed", description: batchApprovalError.message, variant: "destructive" });
+      return;
+    }
     await createApprovedActivityReminders(plan, 1);
   }
 
@@ -457,10 +462,12 @@ export default function GoalPlanning() {
 
     setLoading(true);
     try {
-      const { data: profile } = await supabase.from("goal_planning_profiles").select("*")
+      const { data: profile, error: profileError } = await supabase.from("goal_planning_profiles").select("*")
         .eq("user_id", user.id).maybeSingle();
-      const { data: milestones } = await supabase.from("goal_milestones").select("id,title,description,target_date,sequence")
+      if (profileError) throw profileError;
+      const { data: milestones, error: milestoneError } = await supabase.from("goal_milestones").select("id,title,description,target_date,sequence")
         .eq("plan_id", plan.id).eq("user_id", user.id).order("sequence");
+      if (milestoneError) throw milestoneError;
       const recentActivities = (activitiesByPlan[plan.id] ?? []).slice(-30).map((activity) => ({
         title: activity.title, date: activity.activity_date, status: activity.status,
         duration_minutes: activity.duration_minutes,
