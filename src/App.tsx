@@ -23,6 +23,7 @@ import Logs from "./pages/admin/Logs";
 import GuestControls from "./pages/admin/GuestControls";
 import Diagnostics from "./pages/admin/Diagnostics";
 import Integrations from "./pages/admin/Integrations";
+import FeatureAccess from "./pages/admin/FeatureAccess";
 import Upgrade from "./pages/Upgrade";
 import Wallet from "./pages/Wallet";
 import RsvpAction from "./pages/RsvpAction";
@@ -60,6 +61,7 @@ const App = () => (
                 <Route path="logs" element={<Logs />} />
                 <Route path="guests" element={<GuestControls />} />
                 <Route path="integrations" element={<Integrations />} />
+                <Route path="feature-access" element={<FeatureAccess />} />
                 <Route path="diagnostics" element={<Diagnostics />} />
               </Route>
               <Route path="*" element={<NotFound />} />

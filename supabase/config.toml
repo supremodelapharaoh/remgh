@@ -44,3 +44,6 @@ verify_jwt = false
 
 [functions.schedule-reminder-sms]
 verify_jwt = false
+
+[functions.check-feature-entitlement]
+verify_jwt = false

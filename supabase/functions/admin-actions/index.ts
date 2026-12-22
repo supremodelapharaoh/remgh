@@ -58,6 +58,97 @@ Deno.serve(async (req) => {
     const { user, adminClient } = await requireAdmin(req);
 
     switch (action) {
+      // ── Feature entitlement policies ──
+      case "list_feature_policies": {
+        const { data, error } = await adminClient
+          .from("feature_access_policies")
+          .select("*")
+          .order("display_name", { ascending: true });
+        if (error) throw error;
+        return json({ policies: data ?? [] });
+      }
+
+      case "list_feature_policy_audit": {
+        const limit = Math.min(Math.max(Number(params.limit) || 50, 1), 200);
+        const { data, error } = await adminClient
+          .from("feature_access_audit")
+          .select("id, actor_user_id, feature_key, action, old_policy, new_policy, created_at")
+          .order("created_at", { ascending: false })
+          .limit(limit);
+        if (error) throw error;
+        return json({ audit: data ?? [] });
+      }
+
+      case "update_feature_policy": {
+        const { feature_key, ...requested } = params;
+        if (typeof feature_key !== "string" || !feature_key.trim()) {
+          throw new Error("feature_key is required");
+        }
+
+        const allowedFields = [
+          "display_name", "description", "feature_enabled",
+          "free_enabled", "premium_enabled",
+          "free_duration_days", "premium_duration_days",
+          "free_usage_limit", "premium_usage_limit",
+          "duration_start_mode", "expiry_behavior",
+          "locked_screen_behavior", "upgrade_message",
+        ];
+        const updates: Record<string, unknown> = {};
+        for (const field of allowedFields) {
+          if (Object.prototype.hasOwnProperty.call(requested, field)) {
+            updates[field] = requested[field];
+          }
+        }
+        if (Object.keys(updates).length === 0) throw new Error("No supported policy fields supplied");
+
+        for (const field of ["feature_enabled", "free_enabled", "premium_enabled"]) {
+          if (field in updates && typeof updates[field] !== "boolean") {
+            throw new Error(`${field} must be a boolean`);
+          }
+        }
+        for (const field of ["free_duration_days", "premium_duration_days", "free_usage_limit", "premium_usage_limit"]) {
+          const value = updates[field];
+          if (field in updates && value !== null && (!Number.isInteger(value) || Number(value) < 0)) {
+            throw new Error(`${field} must be a non-negative integer or null`);
+          }
+        }
+        if ("duration_start_mode" in updates && !["first_use", "registration"].includes(String(updates.duration_start_mode))) {
+          throw new Error("Invalid duration_start_mode");
+        }
+        if ("expiry_behavior" in updates && !["block_new_generation", "read_only"].includes(String(updates.expiry_behavior))) {
+          throw new Error("Invalid expiry_behavior");
+        }
+        if ("locked_screen_behavior" in updates && !["show_upgrade", "hide_feature"].includes(String(updates.locked_screen_behavior))) {
+          throw new Error("Invalid locked_screen_behavior");
+        }
+
+        const { data: oldPolicy, error: readError } = await adminClient
+          .from("feature_access_policies")
+          .select("*")
+          .eq("feature_key", feature_key)
+          .single();
+        if (readError || !oldPolicy) throw new Error("Feature policy not found");
+
+        const { data: newPolicy, error: updateError } = await adminClient
+          .from("feature_access_policies")
+          .update({ ...updates, updated_at: new Date().toISOString(), updated_by: user.id })
+          .eq("feature_key", feature_key)
+          .select("*")
+          .single();
+        if (updateError) throw updateError;
+
+        const { error: auditError } = await adminClient.from("feature_access_audit").insert({
+          actor_user_id: user.id,
+          feature_key,
+          action: "policy_updated",
+          old_policy: oldPolicy,
+          new_policy: newPolicy,
+        });
+        if (auditError) throw auditError;
+        await auditLog(adminClient, user.id, "update_feature_policy", feature_key, { changed_fields: Object.keys(updates) });
+        return json({ success: true, policy: newPolicy });
+      }
+
       // ── Dashboard KPIs ──
       case "dashboard_stats": {
         const { data: reminders } = await adminClient.from("reminders").select("status, is_guest, created_at");
