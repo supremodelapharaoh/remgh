@@ -81,7 +81,7 @@ Deno.serve(async (req) => {
         const smsRecipients: string[] = reminder.sms_recipients ?? [];
 
         // Get or create DB recipients for email
-        let dbRecipients = await getOrCreateEmailRecipients(supabase, reminder);
+        let dbRecipients = hasEmail ? await getOrCreateEmailRecipients(supabase, reminder) : [];
 
         const scheduledStr = new Date(reminder.scheduled_datetime).toLocaleString("en-US", {
           dateStyle: "full", timeStyle: "short",
@@ -182,7 +182,7 @@ Deno.serve(async (req) => {
         }
 
         // ── SMS SENDING ──
-        if (hasSms && smsRecipients.length > 0 && isPremium && reminder.user_id && reminder.sms_schedule_status !== "scheduled") {
+        if (hasSms && smsRecipients.length > 0 && isPremium && reminder.user_id && !["scheduled", "unknown", "scheduling"].includes(reminder.sms_schedule_status || "not_scheduled")) {
           const smsText = buildSmsText(reminder, scheduledStr, isPremium);
           const segments = Math.ceil(smsText.length / 120) || 1;
           const creditsRequired = segments * smsRecipients.length;
@@ -260,7 +260,7 @@ Deno.serve(async (req) => {
               });
             }
           }
-        } else if (hasSms && reminder.sms_schedule_status !== "scheduled" && (!isPremium || !reminder.user_id)) {
+        } else if (hasSms && !["scheduled", "unknown", "scheduling"].includes(reminder.sms_schedule_status || "not_scheduled") && (!isPremium || !reminder.user_id)) {
           smsFailed = smsRecipients.length;
           await supabase.from("delivery_logs").insert({
             reminder_id: reminder.id, recipient: (smsRecipients[0] || reminder.email),
