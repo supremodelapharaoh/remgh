@@ -1,4 +1,5 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -19,28 +20,27 @@ function normalizeGhanaPhone(raw: string): string | null {
 
 export function useProfileCompletion() {
   const { user } = useAuth();
-  const [needsPhone, setNeedsPhone] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const userId = user?.id;
 
-  useEffect(() => {
-    if (!user) {
-      setNeedsPhone(false);
-      setLoading(false);
-      return;
-    }
-    supabase
-      .from("profiles")
-      .select("phone_number")
-      .eq("id", user.id)
-      .maybeSingle()
-      .then(({ data }) => {
-        const hasPhone = data?.phone_number && !data.phone_number.startsWith("unknown_");
-        setNeedsPhone(!hasPhone);
-        setLoading(false);
-      });
-  }, [user]);
+  const { data, isLoading } = useQuery({
+    queryKey: ["profile-phone-completion", userId],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("profiles")
+        .select("phone_number")
+        .eq("id", userId!)
+        .maybeSingle();
 
-  return { needsPhone, loading };
+      if (error) throw error;
+      const phone = data?.phone_number;
+      return !phone || phone.startsWith("unknown_");
+    },
+    enabled: !!userId,
+    staleTime: 5 * 60 * 1000,
+    gcTime: 30 * 60 * 1000,
+  });
+
+  return { needsPhone: !!userId && !!data, loading: !!userId && isLoading };
 }
 
 export default function ProfileCompletionPrompt() {
