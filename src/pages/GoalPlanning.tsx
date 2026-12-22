@@ -245,9 +245,10 @@ export default function GoalPlanning() {
           title: activity.title, description: activity.description,
           original_date: activity.activity_date, duration_minutes: activity.duration_minutes,
         },
+        today_in_ghana: new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Accra" }),
         user_constraints: profile ?? {},
         rules: [
-          "Choose a new date on or after today, in YYYY-MM-DD format.",
+          "Choose a new date on or after today_in_ghana, in YYYY-MM-DD format.",
           "Keep the original activity outcome; simplify it only if the user's constraints make that necessary.",
           "Give a concise explanation for the suggested date and any adjustment.",
           "This is a proposal only. The user must approve it before any activity date or reminder is changed.",
@@ -283,9 +284,10 @@ export default function GoalPlanning() {
           p_adjustment_id: adjustment.id,
         });
         if (error) throw error;
+        const result = data as { reminder_rescheduled?: boolean } | null;
         toast({
           title: "Adjustment approved",
-          description: data?.reminder_rescheduled
+          description: result?.reminder_rescheduled
             ? "The activity date and its still-pending RemGH reminder were moved to the approved date."
             : "The activity date was updated. Its earlier reminder was already sent or was no longer queued, so its delivery history was left unchanged.",
         });
