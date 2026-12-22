@@ -39,7 +39,7 @@ CREATE POLICY "Users manage own goal activity adjustments"
 CREATE OR REPLACE FUNCTION public.approve_goal_activity_adjustment(p_adjustment_id uuid)
 RETURNS jsonb
 LANGUAGE plpgsql
-SECURITY INVOKER
+SECURITY DEFINER
 SET search_path = public
 AS $$
 DECLARE
@@ -97,4 +97,5 @@ BEGIN
 END;
 $$;
 
+REVOKE ALL ON FUNCTION public.approve_goal_activity_adjustment(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.approve_goal_activity_adjustment(uuid) TO authenticated;
