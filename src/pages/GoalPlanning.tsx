@@ -700,6 +700,36 @@ export default function GoalPlanning() {
                   <div className="rounded-lg bg-muted p-3"><p className="text-sm font-semibold">Advantages</p><ul className="list-disc pl-5 text-sm">{(plan.assessment?.advantages ?? []).map((x: string, i: number) => <li key={i}>{x}</li>)}</ul></div>
                 </div>
                 <div><p className="font-semibold">Milestones</p><ol className="mt-2 list-decimal space-y-1 pl-5 text-sm">{(plan.roadmap?.milestones ?? []).map((m: any, i: number) => <li key={i}><strong>{m.title}</strong> — {m.description}</li>)}</ol></div>
+                <div className="rounded-lg border p-3 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div><p className="font-semibold">Roadmap versions</p><p className="text-xs text-muted-foreground">Regeneration archives the previous plan before applying an approved revision.</p></div>
+                    <Button size="sm" variant="outline" disabled={loading || !goalAccess?.allowed || !["approved","active"].includes(plan.status)} onClick={() => proposeRoadmapRegeneration(plan)}><Sparkles className="mr-2 h-4 w-4" />Propose roadmap refresh</Button>
+                  </div>
+                  {(proposalsByPlan[plan.id] ?? []).filter((proposal) => proposal.status === "pending").map((proposal) => (
+                    <div key={proposal.id} className="rounded-md bg-muted p-3 space-y-2">
+                      <div className="flex items-center justify-between gap-2"><p className="font-semibold">Proposed: {proposal.proposed_title}</p><Badge variant="secondary">Awaiting approval</Badge></div>
+                      <p className="text-sm">{proposal.rationale}</p>
+                      <p className="text-sm font-medium">Feasibility: {proposal.proposed_assessment?.feasibility ?? "Not assessed"}</p>
+                      <p className="text-sm">{proposal.proposed_assessment?.feasibility_explanation}</p>
+                      <p className="text-sm font-semibold">Proposed strategic milestones</p>
+                      <ol className="list-decimal pl-5 text-sm">{(proposal.proposed_roadmap?.milestones ?? []).map((m: any, i: number) => <li key={i}><strong>{m.title}</strong> — {m.description}</li>)}</ol>
+                      <p className="text-xs text-muted-foreground">Approval archives the previous roadmap. Existing milestones, activities, progress and reminders are not rewritten by this revision.</p>
+                      <div className="flex flex-wrap gap-2"><Button size="sm" disabled={loading} onClick={() => reviewRoadmapProposal(proposal, true)}>Approve revision</Button><Button size="sm" variant="outline" disabled={loading} onClick={() => reviewRoadmapProposal(proposal, false)}>Decline</Button></div>
+                    </div>
+                  ))}
+                  <details className="text-sm">
+                    <summary className="cursor-pointer font-medium">View archived versions ({(versionsByPlan[plan.id] ?? []).length})</summary>
+                    <div className="mt-2 space-y-2">{(versionsByPlan[plan.id] ?? []).map((version) => (
+                      <div key={version.id} className="rounded-md bg-muted p-3">
+                        <p className="font-semibold">Version {version.version_number} · {new Date(version.created_at).toLocaleString()}</p>
+                        <p className="text-muted-foreground">{version.change_reason}</p>
+                        <p className="mt-1">Title: {version.snapshot?.plan?.title ?? "Saved version"}</p>
+                        <p>Feasibility: {version.snapshot?.plan?.assessment?.feasibility ?? "Not recorded"}</p>
+                        <p>Milestones: {version.snapshot?.milestones?.length ?? 0} · Activities: {version.snapshot?.activities?.length ?? 0} · Batches: {version.snapshot?.batches?.length ?? 0}</p>
+                      </div>
+                    ))}{(versionsByPlan[plan.id] ?? []).length === 0 && <p className="text-muted-foreground">No archived versions yet. The first approved regeneration will preserve the current plan here.</p>}</div>
+                  </details>
+                </div>
                 <div className="space-y-4">
                   <p className="font-semibold">Activity batches & progress</p>
                   {(batchesByPlan[plan.id] ?? []).map((batch) => {
