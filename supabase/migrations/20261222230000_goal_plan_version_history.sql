@@ -95,7 +95,13 @@ BEGIN
   UPDATE public.goal_plans
   SET title = v_proposal.proposed_title,
       assessment = v_proposal.proposed_assessment,
-      roadmap = v_proposal.proposed_roadmap,
+      -- Preserve the existing milestone roadmap; this revision updates strategic direction only.
+      roadmap = jsonb_set(
+        v_proposal.proposed_roadmap,
+        '{milestones}',
+        COALESCE(v_plan.roadmap->'milestones', '[]'::jsonb),
+        true
+      ),
       plan_version = v_next_version + 1,
       updated_at = now()
   WHERE id = v_plan.id AND user_id = v_user_id;
