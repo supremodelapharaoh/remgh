@@ -19,7 +19,7 @@ type GoalActivity = {
   id: string; plan_id: string; title: string; description: string;
   activity_date: string | null; duration_minutes: number | null;
   status: "proposed" | "approved" | "completed" | "missed" | "skipped";
-  reminder_id: string | null; sequence: number;
+  reminder_id: string | null; sequence: number; batch_number: number;
 };
 type GoalActivityAdjustment = {
   id: string; activity_id: string; proposed_date: string; rationale: string; status: "pending" | "approved" | "rejected";
@@ -29,7 +29,7 @@ type GoalActivityBatch = {
   summary: string; status: "proposed" | "approved";
 };
 type GoalPlan = {
-  id: string; title: string; category: string; goal_statement: string; duration_days: number;
+  id: string; title: string; category: string; goal_statement: string; duration_days: number; target_date: string | null;
   status: string; assessment: any; roadmap: any; created_at: string;
 };
 
@@ -611,8 +611,7 @@ export default function GoalPlanning() {
                 <div className="space-y-4">
                   <p className="font-semibold">Activity batches & progress</p>
                   {(batchesByPlan[plan.id] ?? []).map((batch) => {
-                    const batchActivities = (activitiesByPlan[plan.id] ?? []).filter((activity) => activity.sequence >= 0 &&
-                      (activity as any).batch_number === batch.batch_number);
+                    const batchActivities = (activitiesByPlan[plan.id] ?? []).filter((activity) => activity.batch_number === batch.batch_number);
                     return (
                       <div key={batch.id} className="rounded-lg border p-3 space-y-3">
                         <div className="flex flex-wrap items-center justify-between gap-2">
