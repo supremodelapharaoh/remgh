@@ -147,6 +147,8 @@ Deno.serve(async (req) => {
 
     const endpoint = endpointRow?.value?.trim() || DEFAULT_ARKESEL_SCHEDULE_URL;
     let providerRaw = "";
+    let requestDispatched = false;
+    let responseReceived = false;
     try {
       const url = new URL(endpoint);
       url.searchParams.set("schedule", formatArkeselSchedule(reminder.scheduled_datetime, reminder.timezone || "Africa/Accra"));
@@ -154,7 +156,9 @@ Deno.serve(async (req) => {
       url.searchParams.set("to", recipients.join(","));
       url.searchParams.set("from", appSettings?.sms_sender_id || "RemGH");
       url.searchParams.set("sms", smsText);
+      requestDispatched = true;
       const response = await fetch(url.toString(), { method: "GET" });
+      responseReceived = true;
       providerRaw = await response.text();
       if (!response.ok) throw new Error(`Arkesel HTTP ${response.status}: ${providerRaw.slice(0, 400)}`);
       const outcome = normalizeProviderSuccess(providerRaw);
@@ -182,7 +186,20 @@ Deno.serve(async (req) => {
       return json({ success: true, scheduled: true, recipients: recipients.length, credits_deducted: credits });
     } catch (providerError) {
       const reason = String(providerError);
-      // A definite provider rejection can be refunded and retried through the hourly fallback.
+      // A timeout/network failure after dispatch is ambiguous: Arkesel may have accepted it.
+      // Keep the reservation and block automatic retries to avoid duplicate SMS.
+      if (requestDispatched && !responseReceived) {
+        await supabase.from("reminders").update({
+          sms_schedule_status: "unknown",
+          sms_schedule_response: { error: reason, note: "Check Arkesel dashboard before retrying." },
+        }).eq("id", reminder.id);
+        await supabase.from("delivery_logs").insert({
+          reminder_id: reminder.id, recipient: recipients.join(","), channel: "sms",
+          status: "unknown", error_message: reason.slice(0, 500),
+        });
+        return json({ error: "Arkesel request outcome is unknown. Credits remain reserved; check the Arkesel dashboard before retrying." }, 502);
+      }
+      // A definite provider rejection/configuration failure can be refunded and handled by hourly fallback.
       const { data: walletNow } = await supabase.from("user_wallets").select("balance")
         .eq("user_id", reminder.user_id).maybeSingle();
       await supabase.from("user_wallets").update({
