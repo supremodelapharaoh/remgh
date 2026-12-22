@@ -86,13 +86,15 @@ Deno.serve(async (req) => {
       });
     }
 
-    const durationDays = policy[tier + "_duration_days"] as number | null;
+    const configuredDurationDays = policy[tier + "_duration_days"] as number | null;
+    // RemGH policy convention: zero or blank means unlimited duration.
+    const durationDays = configuredDurationDays !== null && configuredDurationDays > 0 ? configuredDurationDays : null;
     const usageLimit = policy[tier + "_usage_limit"] as number | null;
     let access: Record<string, any> | null = null;
 
     const shouldCreateWindow =
       (policy.duration_start_mode === "registration" && durationDays !== null) ||
-      ((markFirstUse || consumeUsage) && (durationDays !== null || usageLimit !== null));
+      ((markFirstUse || consumeUsage));
 
     if (shouldCreateWindow) {
       const { data: existing, error: existingError } = await admin
