@@ -549,11 +549,45 @@ export type Database = {
         }
         Relationships: []
       }
+      goal_planning_profiles: {
+        Row: { user_id: string; strengths: string[]; skills: string[]; experience: string; interests: string[]; constraints: string; preferred_hours_per_week: number | null; location: string; profile_completed_at: string | null; created_at: string; updated_at: string }
+        Insert: { user_id: string; strengths?: string[]; skills?: string[]; experience?: string; interests?: string[]; constraints?: string; preferred_hours_per_week?: number | null; location?: string; profile_completed_at?: string | null; created_at?: string; updated_at?: string }
+        Update: { user_id?: string; strengths?: string[]; skills?: string[]; experience?: string; interests?: string[]; constraints?: string; preferred_hours_per_week?: number | null; location?: string; profile_completed_at?: string | null; created_at?: string; updated_at?: string }
+        Relationships: []
+      }
+      goal_plans: {
+        Row: { id: string; user_id: string; title: string; category: string; goal_statement: string; target_date: string | null; duration_days: number; status: string; assessment: Json; roadmap: Json; plan_version: number; approved_at: string | null; created_at: string; updated_at: string }
+        Insert: { id?: string; user_id: string; title: string; category?: string; goal_statement: string; target_date?: string | null; duration_days: number; status?: string; assessment?: Json; roadmap?: Json; plan_version?: number; approved_at?: string | null; created_at?: string; updated_at?: string }
+        Update: { id?: string; user_id?: string; title?: string; category?: string; goal_statement?: string; target_date?: string | null; duration_days?: number; status?: string; assessment?: Json; roadmap?: Json; plan_version?: number; approved_at?: string | null; created_at?: string; updated_at?: string }
+        Relationships: []
+      }
+      goal_milestones: {
+        Row: { id: string; plan_id: string; user_id: string; title: string; description: string; sequence: number; target_date: string | null; status: string; created_at: string; updated_at: string }
+        Insert: { id?: string; plan_id: string; user_id: string; title: string; description?: string; sequence?: number; target_date?: string | null; status?: string; created_at?: string; updated_at?: string }
+        Update: { id?: string; plan_id?: string; user_id?: string; title?: string; description?: string; sequence?: number; target_date?: string | null; status?: string; created_at?: string; updated_at?: string }
+        Relationships: []
+      }
+      goal_activities: {
+        Row: { id: string; plan_id: string; milestone_id: string | null; user_id: string; title: string; description: string; activity_date: string | null; duration_minutes: number | null; batch_number: number; sequence: number; status: string; reminder_id: string | null; completed_at: string | null; created_at: string; updated_at: string }
+        Insert: { id?: string; plan_id: string; milestone_id?: string | null; user_id: string; title: string; description?: string; activity_date?: string | null; duration_minutes?: number | null; batch_number?: number; sequence?: number; status?: string; reminder_id?: string | null; completed_at?: string | null; created_at?: string; updated_at?: string }
+        Update: { id?: string; plan_id?: string; milestone_id?: string | null; user_id?: string; title?: string; description?: string; activity_date?: string | null; duration_minutes?: number | null; batch_number?: number; sequence?: number; status?: string; reminder_id?: string | null; completed_at?: string | null; created_at?: string; updated_at?: string }
+        Relationships: []
+      }
+      goal_activity_adjustments: {
+        Row: { id: string; user_id: string; plan_id: string; activity_id: string; original_date: string | null; proposed_date: string; rationale: string; status: string; created_at: string; reviewed_at: string | null }
+        Insert: { id?: string; user_id: string; plan_id: string; activity_id: string; original_date?: string | null; proposed_date: string; rationale?: string; status?: string; created_at?: string; reviewed_at?: string | null }
+        Update: { id?: string; user_id?: string; plan_id?: string; activity_id?: string; original_date?: string | null; proposed_date?: string; rationale?: string; status?: string; created_at?: string; reviewed_at?: string }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
+      approve_goal_activity_adjustment: {
+        Args: { p_adjustment_id: string }
+        Returns: Json
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
