@@ -577,6 +577,13 @@ export type Database = {
         ComputedFields: never
         Relationships: []
       }
+      goal_activity_batches: {
+        Row: { id: string; plan_id: string; user_id: string; batch_number: number; start_date: string; end_date: string; summary: string; status: string; created_at: string; approved_at: string | null }
+        Insert: { id?: string; plan_id: string; user_id: string; batch_number: number; start_date: string; end_date: string; summary?: string; status?: string; created_at?: string; approved_at?: string | null }
+        Update: { id?: string; plan_id?: string; user_id?: string; batch_number?: number; start_date?: string; end_date?: string; summary?: string; status?: string; created_at?: string; approved_at?: string | null }
+        ComputedFields: never
+        Relationships: []
+      }
       goal_activity_adjustments: {
         Row: { id: string; user_id: string; plan_id: string; activity_id: string; original_date: string | null; proposed_date: string; rationale: string; status: string; created_at: string; reviewed_at: string | null }
         Insert: { id?: string; user_id: string; plan_id: string; activity_id: string; original_date?: string | null; proposed_date: string; rationale?: string; status?: string; created_at?: string; reviewed_at?: string | null }
