@@ -8,6 +8,13 @@
       "when": 1797941748705,
       "tag": "0000_optimize_due_reminder_lookup",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797944308102,
+      "tag": "0001_add_arkesel_sms_scheduling",
+      "breakpoints": true
     }
   ]
 }

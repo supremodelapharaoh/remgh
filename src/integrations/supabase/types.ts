@@ -322,8 +322,12 @@ export type Database = {
           reviewed_by: string | null
           scheduled_datetime: string
           sms_char_count: number | null
+          sms_credits_deducted: number
           sms_estimated_credits: number | null
           sms_recipients: string[] | null
+          sms_schedule_response: Json | null
+          sms_schedule_status: string
+          sms_scheduled_at: string | null
           sms_segments: number | null
           status: string
           timezone: string
@@ -351,8 +355,12 @@ export type Database = {
           reviewed_by?: string | null
           scheduled_datetime: string
           sms_char_count?: number | null
+          sms_credits_deducted?: number
           sms_estimated_credits?: number | null
           sms_recipients?: string[] | null
+          sms_schedule_response?: Json | null
+          sms_schedule_status?: string
+          sms_scheduled_at?: string | null
           sms_segments?: number | null
           status?: string
           timezone?: string
@@ -379,8 +387,12 @@ export type Database = {
           reviewed_by?: string | null
           scheduled_datetime?: string
           sms_char_count?: number | null
+          sms_credits_deducted?: number
           sms_estimated_credits?: number | null
           sms_recipients?: string[] | null
+          sms_schedule_response?: Json | null
+          sms_schedule_status?: string
+          sms_scheduled_at?: string | null
           sms_segments?: number | null
           status?: string
           timezone?: string
