@@ -35,6 +35,11 @@ CREATE TABLE IF NOT EXISTS public.goal_plan_regeneration_proposals (
 CREATE INDEX IF NOT EXISTS idx_goal_plan_regeneration_proposals_user_plan
   ON public.goal_plan_regeneration_proposals(user_id, plan_id, created_at DESC);
 
+-- A plan can have only one outstanding revision request at a time.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_goal_plan_one_pending_regeneration
+  ON public.goal_plan_regeneration_proposals(plan_id)
+  WHERE status = 'pending';
+
 ALTER TABLE public.goal_plan_regeneration_proposals ENABLE ROW LEVEL SECURITY;
 CREATE POLICY "Users read own goal plan regeneration proposals"
   ON public.goal_plan_regeneration_proposals FOR SELECT TO authenticated
