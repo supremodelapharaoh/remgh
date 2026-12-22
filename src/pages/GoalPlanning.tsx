@@ -473,7 +473,7 @@ export default function GoalPlanning() {
                         </div>
                         <Badge variant={activity.status === "completed" ? "default" : activity.status === "missed" ? "destructive" : "secondary"}>{activity.status}</Badge>
                       </div>
-                      {plan.status !== "draft" && activity.status !== "completed" && activity.status !== "skipped" && (
+                      {["approved", "active"].includes(plan.status) && activity.status !== "completed" && activity.status !== "skipped" && (
                         <div className="flex flex-wrap gap-2">
                           <Button size="sm" variant="outline" disabled={loading} onClick={() => updateActivityProgress(activity, "completed")}>Mark complete</Button>
                           {activity.status !== "missed" && <Button size="sm" variant="outline" disabled={loading} onClick={() => updateActivityProgress(activity, "missed")}>Mark missed</Button>}
