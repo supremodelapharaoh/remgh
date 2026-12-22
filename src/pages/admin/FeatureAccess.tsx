@@ -24,6 +24,8 @@ type FeaturePolicy = {
   premium_duration_days: number | null;
   free_usage_limit: number | null;
   premium_usage_limit: number | null;
+  free_max_goal_duration_days: number | null;
+  premium_max_goal_duration_days: number | null;
   duration_start_mode: "first_use" | "registration";
   expiry_behavior: "block_new_generation" | "read_only";
   locked_screen_behavior: "show_upgrade" | "hide_feature";
@@ -155,6 +157,11 @@ export default function FeatureAccess() {
                   <TableCell className="text-sm">
                     <div>Free: {(policy.free_duration_days === null || policy.free_duration_days === 0) ? "Unlimited" : policy.free_duration_days + " days"}</div>
                     <div>Premium: {(policy.premium_duration_days === null || policy.premium_duration_days === 0) ? "Unlimited" : policy.premium_duration_days + " days"}</div>
+                    {policy.feature_key === "ai.goal_planning" && <>
+                      <div className="mt-1 border-t pt-1 font-medium">Maximum goal length</div>
+                      <div>Free: {policy.free_max_goal_duration_days ?? "Unlimited"} days</div>
+                      <div>Premium: {policy.premium_max_goal_duration_days ?? "Unlimited"} days</div>
+                    </>}
                   </TableCell>
                   <TableCell className="text-right">
                     <Button variant="outline" size="sm" onClick={() => setEditing({ ...policy })}>Configure</Button>
@@ -215,6 +222,8 @@ export default function FeatureAccess() {
                     onDurationChange={(value) => setEditing({ ...editing, free_duration_days: value })}
                     limit={editing.free_usage_limit}
                     onLimitChange={(value) => setEditing({ ...editing, free_usage_limit: value })}
+                    maxGoalDuration={editing.feature_key === "ai.goal_planning" ? editing.free_max_goal_duration_days : undefined}
+                    onMaxGoalDurationChange={editing.feature_key === "ai.goal_planning" ? (value) => setEditing({ ...editing, free_max_goal_duration_days: value }) : undefined}
                   />
                   <TierControls
                     title="Premium access"
@@ -224,6 +233,8 @@ export default function FeatureAccess() {
                     onDurationChange={(value) => setEditing({ ...editing, premium_duration_days: value })}
                     limit={editing.premium_usage_limit}
                     onLimitChange={(value) => setEditing({ ...editing, premium_usage_limit: value })}
+                    maxGoalDuration={editing.feature_key === "ai.goal_planning" ? editing.premium_max_goal_duration_days : undefined}
+                    onMaxGoalDurationChange={editing.feature_key === "ai.goal_planning" ? (value) => setEditing({ ...editing, premium_max_goal_duration_days: value }) : undefined}
                   />
                 </div>
 
@@ -273,6 +284,7 @@ export default function FeatureAccess() {
 
 function TierControls({
   title, enabled, onEnabledChange, duration, onDurationChange, limit, onLimitChange,
+  maxGoalDuration, onMaxGoalDurationChange,
 }: {
   title: string;
   enabled: boolean;
@@ -281,6 +293,8 @@ function TierControls({
   onDurationChange: (value: number | null) => void;
   limit: number | null;
   onLimitChange: (value: number | null) => void;
+  maxGoalDuration?: number | null;
+  onMaxGoalDurationChange?: (value: number | null) => void;
 }) {
   return (
     <div className="space-y-3 rounded-lg border p-3">
@@ -293,6 +307,11 @@ function TierControls({
         <Input type="number" min="0" step="1" placeholder="Unlimited" value={numberToInput(duration)} onChange={(event) => onDurationChange(emptyToNumber(event.target.value))} />
         <p className="text-xs text-muted-foreground">Blank means unlimited.</p>
       </div>
+      {onMaxGoalDurationChange && <div className="space-y-1">
+        <Label>Maximum goal duration (days)</Label>
+        <Input type="number" min="1" step="1" placeholder="Unlimited" value={numberToInput(maxGoalDuration ?? null)} onChange={(event) => onMaxGoalDurationChange(emptyToNumber(event.target.value))} />
+        <p className="text-xs text-muted-foreground">Blank means no maximum. This is the length of one goal roadmap, not the user's access-window duration.</p>
+      </div>}
       <div className="space-y-1">
         <Label>Usage limit</Label>
         <Input type="number" min="0" step="1" placeholder="Unlimited" value={numberToInput(limit)} onChange={(event) => onLimitChange(emptyToNumber(event.target.value))} />
