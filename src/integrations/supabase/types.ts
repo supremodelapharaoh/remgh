@@ -309,6 +309,7 @@ export type Database = {
           delivery_channels: string[]
           email: string
           email_recipients: string[] | null
+          goal_activity_id: string | null
           guest_id: string | null
           id: string
           is_guest: boolean
@@ -342,6 +343,7 @@ export type Database = {
           delivery_channels?: string[]
           email: string
           email_recipients?: string[] | null
+          goal_activity_id?: string | null
           guest_id?: string | null
           id?: string
           is_guest?: boolean
@@ -374,6 +376,7 @@ export type Database = {
           delivery_channels?: string[]
           email?: string
           email_recipients?: string[] | null
+          goal_activity_id?: string | null
           guest_id?: string | null
           id?: string
           is_guest?: boolean
