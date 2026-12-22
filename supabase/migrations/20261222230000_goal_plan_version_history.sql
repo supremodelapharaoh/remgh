@@ -17,11 +17,7 @@ ALTER TABLE public.goal_plan_versions ENABLE ROW LEVEL SECURITY;
 CREATE POLICY "Users read own goal plan versions"
   ON public.goal_plan_versions FOR SELECT TO authenticated
   USING (auth.uid() = user_id);
-CREATE POLICY "Users create own goal plan versions"
-  ON public.goal_plan_versions FOR INSERT TO authenticated
-  WITH CHECK (auth.uid() = user_id AND EXISTS (
-    SELECT 1 FROM public.goal_plans p WHERE p.id = goal_plan_versions.plan_id AND p.user_id = auth.uid()
-  ));
+-- Version snapshots are written only by the approval function; users can read but not forge history.
 
 CREATE TABLE IF NOT EXISTS public.goal_plan_regeneration_proposals (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -40,12 +36,18 @@ CREATE INDEX IF NOT EXISTS idx_goal_plan_regeneration_proposals_user_plan
   ON public.goal_plan_regeneration_proposals(user_id, plan_id, created_at DESC);
 
 ALTER TABLE public.goal_plan_regeneration_proposals ENABLE ROW LEVEL SECURITY;
-CREATE POLICY "Users manage own goal plan regeneration proposals"
-  ON public.goal_plan_regeneration_proposals FOR ALL TO authenticated
-  USING (auth.uid() = user_id)
-  WITH CHECK (auth.uid() = user_id AND EXISTS (
+CREATE POLICY "Users read own goal plan regeneration proposals"
+  ON public.goal_plan_regeneration_proposals FOR SELECT TO authenticated
+  USING (auth.uid() = user_id);
+CREATE POLICY "Users create own goal plan regeneration proposals"
+  ON public.goal_plan_regeneration_proposals FOR INSERT TO authenticated
+  WITH CHECK (auth.uid() = user_id AND status = 'pending' AND EXISTS (
     SELECT 1 FROM public.goal_plans p WHERE p.id = goal_plan_regeneration_proposals.plan_id AND p.user_id = auth.uid()
   ));
+CREATE POLICY "Users decline own pending goal plan regeneration proposals"
+  ON public.goal_plan_regeneration_proposals FOR UPDATE TO authenticated
+  USING (auth.uid() = user_id AND status = 'pending')
+  WITH CHECK (auth.uid() = user_id AND status = 'rejected');
 
 CREATE OR REPLACE FUNCTION public.approve_goal_plan_regeneration(p_proposal_id uuid)
 RETURNS jsonb
