@@ -163,12 +163,89 @@ export default function GoalPlanning() {
     }
   }
 
+  async function createApprovedActivityReminders(plan: GoalPlan) {
+    if (!user?.email) {
+      toast({ title: "Email address required", description: "Add an email address to your RemGH account before scheduling goal activities.", variant: "destructive" });
+      return;
+    }
+
+    setLoading(true);
+    let created = 0;
+    let failed = 0;
+    try {
+      const { data: activities, error: activityError } = await supabase
+        .from("goal_activities")
+        .select("id, title, description, activity_date, duration_minutes, reminder_id")
+        .eq("plan_id", plan.id)
+        .eq("user_id", user.id)
+        .order("activity_date", { ascending: true })
+        .order("sequence", { ascending: true });
+      if (activityError) throw activityError;
+
+      const pending = (activities ?? []).filter((activity) => !activity.reminder_id);
+      for (const activity of pending) {
+        const activityDay = activity.activity_date || new Date().toISOString().slice(0, 10);
+        const scheduled = new Date(`${activityDay}T09:00:00+00:00`);
+        if (Number.isNaN(scheduled.getTime())) {
+          failed++;
+          continue;
+        }
+
+        const { data, error } = await supabase.functions.invoke("create-reminder", {
+          body: {
+            title: activity.title,
+            message: activity.description || `Goal activity: ${activity.title}`,
+            delivery_channels: ["email"],
+            email_recipients: [user.email],
+            sms_recipients: [],
+            scheduled_datetime: scheduled.toISOString(),
+            timezone: "Africa/Accra",
+            repeat_type: "none",
+            priority: "normal",
+          },
+        });
+        if (error || data?.error || !data?.reminder?.id) {
+          failed++;
+          continue;
+        }
+
+        const { error: linkError } = await supabase
+          .from("goal_activities")
+          .update({ reminder_id: data.reminder.id, status: "approved" })
+          .eq("id", activity.id)
+          .eq("user_id", user.id)
+          .is("reminder_id", null);
+        if (linkError) {
+          // Keep the reminder visible in RemGH; a retry can reconcile this activity manually.
+          failed++;
+        } else {
+          created++;
+        }
+      }
+
+      const remaining = Math.max(0, pending.length - created - failed);
+      toast({
+        title: created ? "Goal reminders created" : "No new reminders created",
+        description: `${created} reminder(s) created. ${failed + remaining} activity reminder(s) still need attention. You can retry without recreating already linked reminders.`,
+        variant: failed || remaining ? "destructive" : "default",
+      });
+      await load();
+    } catch (error: any) {
+      toast({ title: "Could not schedule goal activities", description: error.message || "Please try again.", variant: "destructive" });
+    } finally {
+      setLoading(false);
+    }
+  }
+
   async function approvePlan(plan: GoalPlan) {
     const { error } = await supabase.from("goal_plans").update({
       status: "approved", approved_at: new Date().toISOString(),
     }).eq("id", plan.id).eq("status", "draft");
-    if (error) toast({ title: "Approval failed", description: error.message, variant: "destructive" });
-    else { toast({ title: "Plan approved", description: "Activities are approved for the next integration step. No reminders have been created yet." }); await load(); }
+    if (error) {
+      toast({ title: "Approval failed", description: error.message, variant: "destructive" });
+      return;
+    }
+    await createApprovedActivityReminders(plan);
   }
 
   if (fetching) return <div className="min-h-screen"><AppHeader /><div className="flex justify-center py-20"><Loader2 className="animate-spin" /></div></div>;
@@ -215,7 +292,7 @@ export default function GoalPlanning() {
         </div>
 
         <section className="space-y-4">
-          <div><h2 className="text-2xl font-bold">Your goal plans</h2><p className="text-sm text-muted-foreground">Drafts remain yours to review. Approval does not send reminders yet.</p></div>
+          <div><h2 className="text-2xl font-bold">Your goal plans</h2><p className="text-sm text-muted-foreground">Review each roadmap before approval. Approval schedules its activities as standard RemGH email reminders at 9:00 AM Ghana time.</p></div>
           {plans.length === 0 && <Card><CardContent className="py-10 text-center text-muted-foreground">No goal plans yet. Create your first roadmap above.</CardContent></Card>}
           {plans.map((plan) => (
             <Card key={plan.id}>
@@ -230,7 +307,8 @@ export default function GoalPlanning() {
                   <div className="rounded-lg bg-muted p-3"><p className="text-sm font-semibold">Advantages</p><ul className="list-disc pl-5 text-sm">{(plan.assessment?.advantages ?? []).map((x: string, i: number) => <li key={i}>{x}</li>)}</ul></div>
                 </div>
                 <div><p className="font-semibold">Milestones</p><ol className="mt-2 list-decimal space-y-1 pl-5 text-sm">{(plan.roadmap?.milestones ?? []).map((m: any, i: number) => <li key={i}><strong>{m.title}</strong> — {m.description}</li>)}</ol></div>
-                {plan.status === "draft" && <Button onClick={() => approvePlan(plan)}><CalendarDays className="mr-2 h-4 w-4" />Approve this plan</Button>}
+                {plan.status === "draft" && <Button onClick={() => approvePlan(plan)} disabled={loading}><CalendarDays className="mr-2 h-4 w-4" />Approve plan & schedule reminders</Button>}
+                {plan.status === "approved" && <Button onClick={() => createApprovedActivityReminders(plan)} disabled={loading}><CalendarDays className="mr-2 h-4 w-4" />Create remaining activity reminders</Button>}
               </CardContent>
             </Card>
           ))}
