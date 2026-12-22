@@ -140,6 +140,15 @@ export default function GoalPlanning() {
       });
       return;
     }
+    const todayDate = new Date().toISOString().slice(0, 10);
+    const daysUntilTarget = targetDate
+      ? Math.floor((Date.parse(`${targetDate}T00:00:00Z`) - Date.parse(`${todayDate}T00:00:00Z`)) / 86400000) + 1
+      : requestedDuration;
+    if (daysUntilTarget < 1) {
+      toast({ title: "Target date has passed", description: "Choose a target date today or later.", variant: "destructive" });
+      return;
+    }
+    const firstBatchDays = Math.min(14, requestedDuration, daysUntilTarget);
     setLoading(true);
     try {
       // Recheck immediately before generation; database trigger also enforces this
@@ -166,8 +175,8 @@ export default function GoalPlanning() {
           "Be specific to the user's stated goal, strengths, experience, skills, interests, constraints and available weekly hours.",
           "Identify current advantages, capability gaps, feasibility, risks and practical ways to close gaps.",
           "Return a strategic roadmap with milestones for the full goal duration.",
-          "Return a detailed activity batch for only the first 14 days, or the remaining days if the goal is shorter. Further batches will be planned progressively.",
-          "Each activity must include title, description, day_offset (integer from 0 to the smaller of 13 or duration_days minus 1), duration_minutes and milestone_index (zero-based or null).",
+          `Return a detailed activity batch for only the first ${firstBatchDays} days. Further batches will be planned progressively.`,
+          `Each activity must include title, description, day_offset (integer from 0 to ${firstBatchDays - 1}), duration_minutes and milestone_index (zero-based or null).`,
           "Do not create, schedule or claim to have created reminders. The user must review and approve a plan first.",
           "Do not invent qualifications, contacts, opportunities, costs or facts. State assumptions and uncertainties.",
         ],
@@ -212,18 +221,18 @@ export default function GoalPlanning() {
         plan_id: saved.id, user_id: user.id,
         milestone_id: Number.isInteger(a.milestone_index) ? milestones?.[a.milestone_index]?.id ?? null : null,
         title: String(a.title || `Activity ${index + 1}`), description: String(a.description || ""),
-        activity_date: new Date(Date.now() + Math.max(0, Math.min(13, requestedDuration - 1, Number(a.day_offset) || 0)) * 86400000).toISOString().slice(0, 10),
+        activity_date: new Date(Date.parse(`${todayDate}T00:00:00Z`) + Math.max(0, Math.min(firstBatchDays - 1, Number(a.day_offset) || 0)) * 86400000).toISOString().slice(0, 10),
         duration_minutes: Number.isInteger(a.duration_minutes) ? Math.max(1, Math.min(1440, a.duration_minutes)) : null,
         batch_number: 1, sequence: index,
       }));
       const { error: activityError } = await supabase.from("goal_activities").insert(activityRows);
       if (activityError) throw activityError;
-      const batchStart = new Date().toISOString().slice(0, 10);
-      const batchEnd = new Date(Date.parse(`${batchStart}T00:00:00Z`) + Math.min(13, requestedDuration - 1) * 86400000).toISOString().slice(0, 10);
+      const batchStart = todayDate;
+      const batchEnd = new Date(Date.parse(`${batchStart}T00:00:00Z`) + (firstBatchDays - 1) * 86400000).toISOString().slice(0, 10);
       const { error: batchError } = await supabase.from("goal_activity_batches").insert({
         plan_id: saved.id, user_id: user.id, batch_number: 1,
         start_date: batchStart, end_date: batchEnd,
-        summary: "Initial 14-day activity batch", status: "proposed",
+        summary: `Initial ${firstBatchDays}-day activity batch`, status: "proposed",
       });
       if (batchError) throw batchError;
       toast({ title: "Goal roadmap created", description: "Your draft is saved. Review it before approving any activities." });
