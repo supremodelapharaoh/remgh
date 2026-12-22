@@ -36,17 +36,17 @@ INSERT INTO public.goal_activity_batches (
   plan_id, user_id, batch_number, start_date, end_date, summary, status, approved_at
 )
 SELECT
-  a.plan_id,
-  a.user_id,
-  a.batch_number,
+  p.id,
+  p.user_id,
+  COALESCE(a.batch_number, 1),
   COALESCE(MIN(a.activity_date), p.created_at::date),
   COALESCE(MAX(a.activity_date), p.created_at::date),
   CASE WHEN a.batch_number = 1 THEN 'Initial activity batch' ELSE 'Previously generated activity batch' END,
   CASE WHEN p.status IN ('approved','active','completed','paused') THEN 'approved' ELSE 'proposed' END,
   CASE WHEN p.status IN ('approved','active','completed','paused') THEN COALESCE(p.approved_at, p.updated_at) ELSE NULL END
-FROM public.goal_activities a
-JOIN public.goal_plans p ON p.id = a.plan_id
-GROUP BY a.plan_id, a.user_id, a.batch_number, p.created_at, p.status, p.approved_at, p.updated_at
+FROM public.goal_plans p
+LEFT JOIN public.goal_activities a ON a.plan_id = p.id
+GROUP BY p.id, p.user_id, COALESCE(a.batch_number, 1), p.created_at, p.status, p.approved_at, p.updated_at
 ON CONFLICT (plan_id, batch_number) DO NOTHING;
 
 COMMENT ON TABLE public.goal_activity_batches IS
