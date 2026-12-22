@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -45,6 +45,7 @@ export function useProfileCompletion() {
 
 export default function ProfileCompletionPrompt() {
   const { user } = useAuth();
+  const queryClient = useQueryClient();
   const { needsPhone } = useProfileCompletion();
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
@@ -89,9 +90,9 @@ export default function ProfileCompletionPrompt() {
     }
 
     toast({ title: "Phone number saved", description: "Your profile has been updated." });
+    queryClient.setQueryData(["profile-phone-completion", user.id], false);
     setSaving(false);
     setOpen(false);
-    window.location.reload();
   };
 
   return (
