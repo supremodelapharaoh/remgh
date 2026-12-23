@@ -154,8 +154,15 @@ export default function Profile() {
         ai_personalization_enabled: profile.ai_personalization_enabled,
         profile_completed_at: completion >= 70 ? new Date().toISOString() : null,
       };
-      const { error } = await supabase.from("profiles").upsert(profilePayload);
+      const { id: _profileId, ...profileUpdate } = profilePayload;
+      const { data: updatedProfile, error } = await supabase
+        .from("profiles")
+        .update(profileUpdate)
+        .eq("id", user.id)
+        .select("id")
+        .maybeSingle();
       if (error) throw error;
+      if (!updatedProfile) throw new Error("Your profile record was not found. Please refresh and try again.");
 
       // Keep the existing Goal Planning profile compatible with its current AI workflow.
       // Only copy central profile data into that AI-specific record after explicit opt-in.
