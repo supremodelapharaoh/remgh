@@ -173,10 +173,24 @@ export default function GoalPlanning() {
         strengths: split(strengths), skills: split(skills), experience, interests: split(interests),
         constraints, preferred_hours_per_week: Number(hours), location,
       };
+      const profileCompletedAt = new Date().toISOString();
       const { error: profileError } = await supabase.from("goal_planning_profiles").upsert({
-        user_id: user.id, ...profile, profile_completed_at: new Date().toISOString(),
+        user_id: user.id, ...profile, profile_completed_at: profileCompletedAt,
       });
       if (profileError) throw profileError;
+
+      // Keep the shared profile current while preserving the user's separate AI-personalization consent.
+      const { error: sharedProfileError } = await supabase.from("profiles").update({
+        strengths: profile.strengths,
+        skills: profile.skills,
+        experience: profile.experience,
+        interests: profile.interests,
+        constraints: profile.constraints,
+        location: profile.location,
+        preferred_hours_per_week: profile.preferred_hours_per_week,
+        profile_completed_at: profileCompletedAt,
+      }).eq("id", user.id);
+      if (sharedProfileError) throw sharedProfileError;
       setProfileSaved(true);
 
       const response = await requestRemGhAi("goal_planning", {
