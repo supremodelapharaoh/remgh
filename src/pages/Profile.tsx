@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import AppHeader from "@/components/AppHeader";
@@ -48,6 +49,7 @@ function normalizeGhanaPhone(raw: string): string | null {
 export default function Profile() {
   const { user } = useAuth();
   const { toast } = useToast();
+  const queryClient = useQueryClient();
   const [profile, setProfile] = useState<ProfileForm>(emptyProfile);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -164,6 +166,7 @@ export default function Profile() {
       if (!updatedProfile) throw new Error("Your profile record was not found. Please refresh and try again.");
 
       setStoredPhone(phoneToSave);
+      queryClient.setQueryData(["profile-phone-completion", user.id], !phoneToSave || phoneToSave.startsWith("unknown_"));
       toast({ title: "Profile saved", description: "Your information has been updated." });
     } catch (error: any) {
       toast({ title: "Could not save profile", description: error.message, variant: "destructive" });
