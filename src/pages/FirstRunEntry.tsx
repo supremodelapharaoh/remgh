@@ -13,11 +13,11 @@ export default function FirstRunEntry() {
     async function check() {
       if (loading) return;
       if (!user) {
-        if (active) { setWelcome(localStorage.getItem("remgh_onboarding_completed_v1") !== "true"); setChecking(false); }
+        if (active) { setWelcome(localStorage.getItem("remgh_onboarding_completed_v1") !== "true" && localStorage.getItem("remgh_onboarding_deferred_v1") !== "true"); setChecking(false); }
         return;
       }
       const { data, error } = await supabase.from("profiles").select("onboarding_completed_at").eq("id", user.id).maybeSingle();
-      if (active) { setWelcome(!!error || !data?.onboarding_completed_at || !!localStorage.getItem("remgh_onboarding_goal_draft")); setChecking(false); }
+      if (active) { setWelcome(localStorage.getItem("remgh_onboarding_deferred_v1") !== "true" && (!!error || !data?.onboarding_completed_at || !!localStorage.getItem("remgh_onboarding_goal_draft"))); setChecking(false); }
     }
     void check();
     return () => { active = false; };
