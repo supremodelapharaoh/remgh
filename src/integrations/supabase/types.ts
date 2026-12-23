@@ -160,6 +160,55 @@ export type Database = {
           },
         ]
       }
+      app_branding_settings: {
+        Row: {
+          accent_color: string
+          app_name: string
+          background_color: string
+          favicon_url: string | null
+          footer_copyright: string
+          id: boolean
+          logo_url: string | null
+          primary_color: string
+          surface_color: string
+          tagline: string
+          text_color: string
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          accent_color?: string
+          app_name?: string
+          background_color?: string
+          favicon_url?: string | null
+          footer_copyright?: string
+          id?: boolean
+          logo_url?: string | null
+          primary_color?: string
+          surface_color?: string
+          tagline?: string
+          text_color?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          accent_color?: string
+          app_name?: string
+          background_color?: string
+          favicon_url?: string | null
+          footer_copyright?: string
+          id?: boolean
+          logo_url?: string | null
+          primary_color?: string
+          surface_color?: string
+          tagline?: string
+          text_color?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
       app_settings: {
         Row: {
           default_channel: string
@@ -831,28 +880,76 @@ export type Database = {
       }
       profiles: {
         Row: {
+          ai_personalization_enabled: boolean
+          bio: string
+          constraints: string
           created_at: string
+          education: string
           email: string | null
+          experience: string
           full_name: string | null
           id: string
+          industry: string
+          interests: string[]
+          location: string
+          occupation: string
+          onboarding_completed_at: string | null
+          onboarding_path: string | null
+          personal_goals: string[]
           phone_number: string
+          preferred_hours_per_week: number | null
+          profile_completed_at: string | null
+          skills: string[]
+          strengths: string[]
           updated_at: string
         }
         ComputedFields: never
         Insert: {
+          ai_personalization_enabled?: boolean
+          bio?: string
+          constraints?: string
           created_at?: string
+          education?: string
           email?: string | null
+          experience?: string
           full_name?: string | null
           id: string
+          industry?: string
+          interests?: string[]
+          location?: string
+          occupation?: string
+          onboarding_completed_at?: string | null
+          onboarding_path?: string | null
+          personal_goals?: string[]
           phone_number: string
+          preferred_hours_per_week?: number | null
+          profile_completed_at?: string | null
+          skills?: string[]
+          strengths?: string[]
           updated_at?: string
         }
         Update: {
+          ai_personalization_enabled?: boolean
+          bio?: string
+          constraints?: string
           created_at?: string
+          education?: string
           email?: string | null
+          experience?: string
           full_name?: string | null
           id?: string
+          industry?: string
+          interests?: string[]
+          location?: string
+          occupation?: string
+          onboarding_completed_at?: string | null
+          onboarding_path?: string | null
+          personal_goals?: string[]
           phone_number?: string
+          preferred_hours_per_week?: number | null
+          profile_completed_at?: string | null
+          skills?: string[]
+          strengths?: string[]
           updated_at?: string
         }
         Relationships: []

@@ -78,6 +78,34 @@
       "when": 1798016658905,
       "tag": "0010_grant_ai_goal_planning_access",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798025150114,
+      "tag": "0011_add_central_user_profiles",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798025162866,
+      "tag": "0012_add_onboarding_tracking",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798025190474,
+      "tag": "0013_add_app_branding_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798025203887,
+      "tag": "0014_extend_branding_favicon_footer",
+      "breakpoints": true
     }
   ]
 }
