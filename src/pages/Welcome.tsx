@@ -20,7 +20,7 @@ export default function Welcome({ onComplete }: { onComplete: () => void }) {
     const saved = localStorage.getItem("remgh_onboarding_path");
     return saved === "reminders" || saved === "goals" || saved === "both" ? saved : null;
   });
-  const [firstStep, setFirstStep] = useState<FirstStep>(() => localStorage.getItem("remgh_onboarding_path") === "goals" ? "goal" : "reminder");
+  const [firstStep, setFirstStep] = useState<FirstStep>(() => localStorage.getItem("remgh_onboarding_path") === "goals" || localStorage.getItem("remgh_onboarding_first_step") === "goal" ? "goal" : "reminder");
   const [goal, setGoal] = useState(() => localStorage.getItem(GOAL_KEY) || "");
   const [access, setAccess] = useState<FeatureEntitlement | null>(null);
   const [checking, setChecking] = useState(false);
@@ -40,6 +40,7 @@ export default function Welcome({ onComplete }: { onComplete: () => void }) {
   function choose(value: PathChoice) {
     setPath(value);
     setFirstStep(value === "goals" ? "goal" : "reminder");
+    localStorage.setItem("remgh_onboarding_first_step", value === "goals" ? "goal" : "reminder");
     localStorage.setItem("remgh_onboarding_path", value);
   }
 
@@ -85,7 +86,7 @@ export default function Welcome({ onComplete }: { onComplete: () => void }) {
           {([["reminders","Reminders","Remember tasks and important moments.",Bell],["goals","Achieve goals","Turn a goal into a practical plan.",Target],["both","Both","Everyday reminders and bigger plans.",Sparkles]] as const).map(([value,label,desc,Icon]) => <button key={value} type="button" onClick={() => choose(value)} className={`rounded-xl border p-4 text-left transition hover:border-indigo-400 hover:bg-indigo-50 ${path === value ? "border-indigo-600 bg-indigo-50 ring-2 ring-indigo-100" : "border-slate-200"}`}><Icon className="mb-3 h-5 w-5 text-indigo-600" /><span className="block text-sm font-semibold">{label}</span><span className="mt-1 block text-xs text-slate-500">{desc}</span></button>)}
         </div>
         {path && <div className="space-y-4 border-t pt-5">
-          {path === "both" && <div className="space-y-2"><p className="text-sm font-medium">What should we set up first?</p><div className="grid grid-cols-2 gap-2"><Button type="button" variant={firstStep === "reminder" ? "default" : "outline"} onClick={() => setFirstStep("reminder")}><Bell className="mr-2 h-4 w-4" />Reminder</Button><Button type="button" variant={firstStep === "goal" ? "default" : "outline"} onClick={() => setFirstStep("goal")}><Target className="mr-2 h-4 w-4" />Goal</Button></div></div>}
+          {path === "both" && <div className="space-y-2"><p className="text-sm font-medium">What should we set up first?</p><div className="grid grid-cols-2 gap-2"><Button type="button" variant={firstStep === "reminder" ? "default" : "outline"} onClick={() => { setFirstStep("reminder"); localStorage.setItem("remgh_onboarding_first_step", "reminder"); }}><Bell className="mr-2 h-4 w-4" />Reminder</Button><Button type="button" variant={firstStep === "goal" ? "default" : "outline"} onClick={() => { setFirstStep("goal"); localStorage.setItem("remgh_onboarding_first_step", "goal"); }}><Target className="mr-2 h-4 w-4" />Goal</Button></div></div>}
           {firstStep === "goal" ? <div className="space-y-3"><div className="space-y-2"><label htmlFor="welcome-goal" className="text-sm font-medium">What is one thing you would like to achieve?</label><Textarea id="welcome-goal" rows={3} value={goal} onChange={e => { setGoal(e.target.value); localStorage.setItem(GOAL_KEY,e.target.value); }} placeholder="e.g. Grow my business, learn a skill, or prepare for a career change" /></div>
             {user ? <div className="rounded-xl border border-indigo-100 bg-indigo-50 p-3 text-sm text-slate-700"><div className="mb-1 flex items-center gap-2 font-semibold"><Crown className="h-4 w-4 text-amber-600" />Your Goal Planning access</div>{checking ? "Checking your current plan…" : access ? <>{planText} {access.tier === "free" && <button type="button" className="ml-1 font-semibold text-indigo-700 underline" onClick={() => navigate("/upgrade")}>View Premium</button>}</> : "Your access will be checked when you open Goal Planning. You can review Premium options at any time."}</div> : <p className="rounded-xl bg-slate-100 p-3 text-xs text-slate-600">Sign in or create a free account to save your goal and check the available planning limits.</p>}
           </div> : <p className="rounded-xl bg-slate-100 p-3 text-sm text-slate-600">We'll prepare your first reminder. You can choose its date, time and delivery method next.</p>}
