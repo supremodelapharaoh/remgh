@@ -14,6 +14,152 @@ export type Database = {
   }
   public: {
     Tables: {
+      ai_gateway_settings: {
+        Row: {
+          default_model: string
+          enabled: boolean
+          id: boolean
+          max_input_characters: number
+          max_output_tokens: number
+          max_requests_global_day: number
+          max_requests_per_user_day: number
+          max_requests_per_user_month: number
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          default_model?: string
+          enabled?: boolean
+          id?: boolean
+          max_input_characters?: number
+          max_output_tokens?: number
+          max_requests_global_day?: number
+          max_requests_per_user_day?: number
+          max_requests_per_user_month?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          default_model?: string
+          enabled?: boolean
+          id?: boolean
+          max_input_characters?: number
+          max_output_tokens?: number
+          max_requests_global_day?: number
+          max_requests_per_user_day?: number
+          max_requests_per_user_month?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      ai_prompt_templates: {
+        Row: {
+          display_name: string
+          enabled: boolean
+          feature_key: string
+          prompt_key: string
+          system_prompt: string
+          updated_at: string
+          updated_by: string | null
+          version: number
+        }
+        ComputedFields: never
+        Insert: {
+          display_name: string
+          enabled?: boolean
+          feature_key: string
+          prompt_key: string
+          system_prompt: string
+          updated_at?: string
+          updated_by?: string | null
+          version?: number
+        }
+        Update: {
+          display_name?: string
+          enabled?: boolean
+          feature_key?: string
+          prompt_key?: string
+          system_prompt?: string
+          updated_at?: string
+          updated_by?: string | null
+          version?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_prompt_templates_feature_key_fkey"
+            columns: ["feature_key"]
+            isOneToOne: false
+            referencedRelation: "feature_access_policies"
+            referencedColumns: ["feature_key"]
+          },
+        ]
+      }
+      ai_usage_ledger: {
+        Row: {
+          completed_at: string | null
+          created_at: string
+          error_code: string | null
+          feature_key: string
+          id: string
+          input_tokens: number | null
+          latency_ms: number | null
+          model: string
+          output_tokens: number | null
+          prompt_key: string
+          prompt_version: number
+          status: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          completed_at?: string | null
+          created_at?: string
+          error_code?: string | null
+          feature_key: string
+          id?: string
+          input_tokens?: number | null
+          latency_ms?: number | null
+          model: string
+          output_tokens?: number | null
+          prompt_key: string
+          prompt_version: number
+          status?: string
+          user_id: string
+        }
+        Update: {
+          completed_at?: string | null
+          created_at?: string
+          error_code?: string | null
+          feature_key?: string
+          id?: string
+          input_tokens?: number | null
+          latency_ms?: number | null
+          model?: string
+          output_tokens?: number | null
+          prompt_key?: string
+          prompt_version?: number
+          status?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_usage_ledger_feature_key_fkey"
+            columns: ["feature_key"]
+            isOneToOne: false
+            referencedRelation: "feature_access_policies"
+            referencedColumns: ["feature_key"]
+          },
+          {
+            foreignKeyName: "ai_usage_ledger_prompt_key_fkey"
+            columns: ["prompt_key"]
+            isOneToOne: false
+            referencedRelation: "ai_prompt_templates"
+            referencedColumns: ["prompt_key"]
+          },
+        ]
+      }
       app_settings: {
         Row: {
           default_channel: string
@@ -113,6 +259,514 @@ export type Database = {
           recipient?: string
           reminder_id?: string | null
           status?: string
+        }
+        Relationships: []
+      }
+      feature_access_audit: {
+        Row: {
+          action: string
+          actor_user_id: string | null
+          created_at: string
+          feature_key: string
+          id: string
+          new_policy: Json | null
+          old_policy: Json | null
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          actor_user_id?: string | null
+          created_at?: string
+          feature_key: string
+          id?: string
+          new_policy?: Json | null
+          old_policy?: Json | null
+        }
+        Update: {
+          action?: string
+          actor_user_id?: string | null
+          created_at?: string
+          feature_key?: string
+          id?: string
+          new_policy?: Json | null
+          old_policy?: Json | null
+        }
+        Relationships: []
+      }
+      feature_access_policies: {
+        Row: {
+          created_at: string
+          description: string
+          display_name: string
+          duration_start_mode: string
+          expiry_behavior: string
+          feature_enabled: boolean
+          feature_key: string
+          free_duration_days: number | null
+          free_enabled: boolean
+          free_max_goal_duration_days: number | null
+          free_usage_limit: number | null
+          locked_screen_behavior: string
+          premium_duration_days: number | null
+          premium_enabled: boolean
+          premium_max_goal_duration_days: number | null
+          premium_usage_limit: number | null
+          updated_at: string
+          updated_by: string | null
+          upgrade_message: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          description?: string
+          display_name: string
+          duration_start_mode?: string
+          expiry_behavior?: string
+          feature_enabled?: boolean
+          feature_key: string
+          free_duration_days?: number | null
+          free_enabled?: boolean
+          free_max_goal_duration_days?: number | null
+          free_usage_limit?: number | null
+          locked_screen_behavior?: string
+          premium_duration_days?: number | null
+          premium_enabled?: boolean
+          premium_max_goal_duration_days?: number | null
+          premium_usage_limit?: number | null
+          updated_at?: string
+          updated_by?: string | null
+          upgrade_message?: string
+        }
+        Update: {
+          created_at?: string
+          description?: string
+          display_name?: string
+          duration_start_mode?: string
+          expiry_behavior?: string
+          feature_enabled?: boolean
+          feature_key?: string
+          free_duration_days?: number | null
+          free_enabled?: boolean
+          free_max_goal_duration_days?: number | null
+          free_usage_limit?: number | null
+          locked_screen_behavior?: string
+          premium_duration_days?: number | null
+          premium_enabled?: boolean
+          premium_max_goal_duration_days?: number | null
+          premium_usage_limit?: number | null
+          updated_at?: string
+          updated_by?: string | null
+          upgrade_message?: string
+        }
+        Relationships: []
+      }
+      goal_activities: {
+        Row: {
+          activity_date: string | null
+          batch_number: number
+          completed_at: string | null
+          created_at: string
+          description: string
+          duration_minutes: number | null
+          id: string
+          milestone_id: string | null
+          plan_id: string
+          reminder_id: string | null
+          sequence: number
+          status: string
+          title: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          activity_date?: string | null
+          batch_number?: number
+          completed_at?: string | null
+          created_at?: string
+          description?: string
+          duration_minutes?: number | null
+          id?: string
+          milestone_id?: string | null
+          plan_id: string
+          reminder_id?: string | null
+          sequence?: number
+          status?: string
+          title: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          activity_date?: string | null
+          batch_number?: number
+          completed_at?: string | null
+          created_at?: string
+          description?: string
+          duration_minutes?: number | null
+          id?: string
+          milestone_id?: string | null
+          plan_id?: string
+          reminder_id?: string | null
+          sequence?: number
+          status?: string
+          title?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "goal_activities_milestone_id_fkey"
+            columns: ["milestone_id"]
+            isOneToOne: false
+            referencedRelation: "goal_milestones"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "goal_activities_plan_id_fkey"
+            columns: ["plan_id"]
+            isOneToOne: false
+            referencedRelation: "goal_plans"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "goal_activities_reminder_id_fkey"
+            columns: ["reminder_id"]
+            isOneToOne: false
+            referencedRelation: "reminders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      goal_activity_adjustments: {
+        Row: {
+          activity_id: string
+          created_at: string
+          id: string
+          original_date: string | null
+          plan_id: string
+          proposed_date: string
+          rationale: string
+          reviewed_at: string | null
+          status: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          activity_id: string
+          created_at?: string
+          id?: string
+          original_date?: string | null
+          plan_id: string
+          proposed_date: string
+          rationale?: string
+          reviewed_at?: string | null
+          status?: string
+          user_id: string
+        }
+        Update: {
+          activity_id?: string
+          created_at?: string
+          id?: string
+          original_date?: string | null
+          plan_id?: string
+          proposed_date?: string
+          rationale?: string
+          reviewed_at?: string | null
+          status?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "goal_activity_adjustments_activity_id_fkey"
+            columns: ["activity_id"]
+            isOneToOne: false
+            referencedRelation: "goal_activities"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "goal_activity_adjustments_plan_id_fkey"
+            columns: ["plan_id"]
+            isOneToOne: false
+            referencedRelation: "goal_plans"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      goal_activity_batches: {
+        Row: {
+          approved_at: string | null
+          batch_number: number
+          created_at: string
+          end_date: string
+          id: string
+          plan_id: string
+          start_date: string
+          status: string
+          summary: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          approved_at?: string | null
+          batch_number: number
+          created_at?: string
+          end_date: string
+          id?: string
+          plan_id: string
+          start_date: string
+          status?: string
+          summary?: string
+          user_id: string
+        }
+        Update: {
+          approved_at?: string | null
+          batch_number?: number
+          created_at?: string
+          end_date?: string
+          id?: string
+          plan_id?: string
+          start_date?: string
+          status?: string
+          summary?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "goal_activity_batches_plan_id_fkey"
+            columns: ["plan_id"]
+            isOneToOne: false
+            referencedRelation: "goal_plans"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      goal_milestones: {
+        Row: {
+          created_at: string
+          description: string
+          id: string
+          plan_id: string
+          sequence: number
+          status: string
+          target_date: string | null
+          title: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          description?: string
+          id?: string
+          plan_id: string
+          sequence?: number
+          status?: string
+          target_date?: string | null
+          title: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          description?: string
+          id?: string
+          plan_id?: string
+          sequence?: number
+          status?: string
+          target_date?: string | null
+          title?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "goal_milestones_plan_id_fkey"
+            columns: ["plan_id"]
+            isOneToOne: false
+            referencedRelation: "goal_plans"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      goal_plan_regeneration_proposals: {
+        Row: {
+          created_at: string
+          id: string
+          plan_id: string
+          proposed_assessment: NonNullable<Json>
+          proposed_roadmap: NonNullable<Json>
+          proposed_title: string
+          rationale: string
+          reviewed_at: string | null
+          status: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          plan_id: string
+          proposed_assessment?: NonNullable<Json>
+          proposed_roadmap?: NonNullable<Json>
+          proposed_title: string
+          rationale?: string
+          reviewed_at?: string | null
+          status?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          plan_id?: string
+          proposed_assessment?: NonNullable<Json>
+          proposed_roadmap?: NonNullable<Json>
+          proposed_title?: string
+          rationale?: string
+          reviewed_at?: string | null
+          status?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "goal_plan_regeneration_proposals_plan_id_fkey"
+            columns: ["plan_id"]
+            isOneToOne: false
+            referencedRelation: "goal_plans"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      goal_plan_versions: {
+        Row: {
+          change_reason: string
+          created_at: string
+          id: string
+          plan_id: string
+          snapshot: NonNullable<Json>
+          user_id: string
+          version_number: number
+        }
+        ComputedFields: never
+        Insert: {
+          change_reason?: string
+          created_at?: string
+          id?: string
+          plan_id: string
+          snapshot: NonNullable<Json>
+          user_id: string
+          version_number: number
+        }
+        Update: {
+          change_reason?: string
+          created_at?: string
+          id?: string
+          plan_id?: string
+          snapshot?: NonNullable<Json>
+          user_id?: string
+          version_number?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "goal_plan_versions_plan_id_fkey"
+            columns: ["plan_id"]
+            isOneToOne: false
+            referencedRelation: "goal_plans"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      goal_planning_profiles: {
+        Row: {
+          constraints: string
+          created_at: string
+          experience: string
+          interests: string[]
+          location: string
+          preferred_hours_per_week: number | null
+          profile_completed_at: string | null
+          skills: string[]
+          strengths: string[]
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          constraints?: string
+          created_at?: string
+          experience?: string
+          interests?: string[]
+          location?: string
+          preferred_hours_per_week?: number | null
+          profile_completed_at?: string | null
+          skills?: string[]
+          strengths?: string[]
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          constraints?: string
+          created_at?: string
+          experience?: string
+          interests?: string[]
+          location?: string
+          preferred_hours_per_week?: number | null
+          profile_completed_at?: string | null
+          skills?: string[]
+          strengths?: string[]
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      goal_plans: {
+        Row: {
+          approved_at: string | null
+          assessment: NonNullable<Json>
+          category: string
+          created_at: string
+          duration_days: number
+          goal_statement: string
+          id: string
+          plan_version: number
+          roadmap: NonNullable<Json>
+          status: string
+          target_date: string | null
+          title: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          approved_at?: string | null
+          assessment?: NonNullable<Json>
+          category?: string
+          created_at?: string
+          duration_days: number
+          goal_statement: string
+          id?: string
+          plan_version?: number
+          roadmap?: NonNullable<Json>
+          status?: string
+          target_date?: string | null
+          title: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          approved_at?: string | null
+          assessment?: NonNullable<Json>
+          category?: string
+          created_at?: string
+          duration_days?: number
+          goal_statement?: string
+          id?: string
+          plan_version?: number
+          roadmap?: NonNullable<Json>
+          status?: string
+          target_date?: string | null
+          title?: string
+          updated_at?: string
+          user_id?: string
         }
         Relationships: []
       }
@@ -309,6 +963,7 @@ export type Database = {
           delivery_channels: string[]
           email: string
           email_recipients: string[] | null
+          goal_activity_id: string | null
           guest_id: string | null
           id: string
           is_guest: boolean
@@ -342,6 +997,7 @@ export type Database = {
           delivery_channels?: string[]
           email: string
           email_recipients?: string[] | null
+          goal_activity_id?: string | null
           guest_id?: string | null
           id?: string
           is_guest?: boolean
@@ -374,6 +1030,7 @@ export type Database = {
           delivery_channels?: string[]
           email?: string
           email_recipients?: string[] | null
+          goal_activity_id?: string | null
           guest_id?: string | null
           id?: string
           is_guest?: boolean
@@ -429,6 +1086,54 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      user_feature_access: {
+        Row: {
+          created_at: string
+          expires_at: string | null
+          feature_key: string
+          first_used_at: string | null
+          id: string
+          starts_at: string | null
+          tier: string
+          updated_at: string
+          usage_count: number
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          expires_at?: string | null
+          feature_key: string
+          first_used_at?: string | null
+          id?: string
+          starts_at?: string | null
+          tier: string
+          updated_at?: string
+          usage_count?: number
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          expires_at?: string | null
+          feature_key?: string
+          first_used_at?: string | null
+          id?: string
+          starts_at?: string | null
+          tier?: string
+          updated_at?: string
+          usage_count?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_feature_access_feature_key_fkey"
+            columns: ["feature_key"]
+            isOneToOne: false
+            referencedRelation: "feature_access_policies"
+            referencedColumns: ["feature_key"]
+          },
+        ]
       }
       user_plans: {
         Row: {
@@ -551,12 +1256,49 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      approve_goal_activity_adjustment: {
+        Args: { p_adjustment_id: string }
+        Returns: Json
+      }
+      approve_goal_plan_regeneration: {
+        Args: { p_proposal_id: string }
+        Returns: Json
+      }
+      consume_feature_usage: {
+        Args: {
+          p_feature_key: string
+          p_tier: string
+          p_usage_limit: number
+          p_user_id: string
+        }
+        Returns: {
+          allowed: boolean
+          usage_count: number
+        }[]
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
           _user_id: string
         }
         Returns: boolean
+      }
+      reserve_ai_request: {
+        Args: {
+          p_feature_key: string
+          p_global_day_limit: number
+          p_model: string
+          p_prompt_key: string
+          p_prompt_version: number
+          p_user_day_limit: number
+          p_user_id: string
+          p_user_month_limit: number
+        }
+        Returns: {
+          allowed: boolean
+          ledger_id: string
+          reason: string
+        }[]
       }
     }
     Enums: {
