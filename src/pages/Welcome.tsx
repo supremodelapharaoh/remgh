@@ -18,8 +18,21 @@ export default function Welcome({onComplete}:{onComplete:()=>void}){
  async function proceed(){setError("");if(!path){setError("Choose how you would like RemGH to help.");return;}if(firstStep==="goal"&&!goal.trim()){setError("Tell your AI companion what you want to achieve.");return;}
   if(firstStep==="goal")localStorage.setItem(GOAL_KEY,goal.trim());else localStorage.setItem("reminder_draft",JSON.stringify({title:"My first RemGH reminder",message:"",emailRecipients:user?.email?[user.email]:[],smsRecipients:[],time:"09:00",timezone:"Africa/Accra",repeatType:"none",priority:"normal",channelEmail:true,channelSms:false}));
   if(firstStep==="goal"&&!user){navigate("/auth");return;}setSaving(true);
-  if(user){const {error:e}=await supabase.from("profiles").update({onboarding_path:path,onboarding_completed_at:new Date().toISOString()}).eq("id",user.id);if(e){setSaving(false);setError("Could not save your onboarding progress. Please try again.");return;}}else localStorage.setItem("remgh_onboarding_completed_v1","true");
-  setSaving(false);onComplete();if(firstStep==="goal")navigate("/goals",{state:{onboarding:true}});
+  try {
+   if(user){const {error:e}=await supabase.from("profiles").update({onboarding_path:path,onboarding_completed_at:new Date().toISOString()}).eq("id",user.id);if(e)throw e;}
+   else localStorage.setItem("remgh_onboarding_completed_v1","true");
+   localStorage.removeItem("remgh_onboarding_deferred_v1");
+   setSaving(false);onComplete();if(firstStep==="goal")navigate("/goals",{state:{onboarding:true}});else navigate("/reminders");
+  } catch(e) {
+   console.error("Unable to save onboarding progress:",e);
+   setSaving(false);setError("We couldn't save your onboarding progress. You can try again or skip setup and use RemGH now.");
+  }
+ }
+ function skipOnboarding(){
+  localStorage.setItem("remgh_onboarding_deferred_v1","true");
+  if(firstStep==="goal"&&goal.trim())localStorage.setItem(GOAL_KEY,goal.trim());
+  onComplete();
+  navigate("/reminders");
  }
  const limit=access?.max_goal_duration_days??(access?.tier==="free"?3:null);const planText=access?.tier==="free"?(limit!=null?`Your Free plan allows goals up to ${limit} day(s). Premium offers longer goal timelines and expanded AI planning, subject to current plan settings.`:"Your Free plan has configured AI Goal Planning limits. Review Premium options at any time."):"Your Premium access follows the goal-planning allowance configured for your account.";
  const choices=[{value:"reminders" as const,label:"Stay organised",desc:"Remember tasks, dates and the little things.",Icon:Bell,number:"01"},{value:"goals" as const,label:"Make progress",desc:"Turn an ambition into a practical roadmap.",Icon:Target,number:"02"},{value:"both" as const,label:"Do both",desc:"Bring everyday plans and bigger goals together.",Icon:Sparkles,number:"03"}];
@@ -40,10 +53,13 @@ export default function Welcome({onComplete}:{onComplete:()=>void}){
      {path&&<div className="mt-6 space-y-4">
       {path==="both"&&<div><p className="mb-2 text-xs font-medium uppercase tracking-wider text-white/45">Start with</p><div className="flex gap-5"><button type="button" onClick={()=>setFirstStep("reminder")} className={firstStep==="reminder"?"metallic-text text-sm":"text-sm text-white/50"}>Reminder</button><button type="button" onClick={()=>setFirstStep("goal")} className={firstStep==="goal"?"metallic-text text-sm":"text-sm text-white/50"}>Goal</button></div></div>}
       {firstStep==="goal"?<div className="space-y-3"><label htmlFor="welcome-goal" className="text-sm text-white/75">What is one thing you would like to achieve?</label><Textarea id="welcome-goal" rows={3} value={goal} onChange={e=>{setGoal(e.target.value);localStorage.setItem(GOAL_KEY,e.target.value);}} placeholder="e.g. Grow my business, learn a skill, or prepare for a career change" className="border-white/10 bg-black/20 text-white placeholder:text-white/30"/>{user?<div className="border-l-2 border-[#b99a65] pl-3 text-xs leading-5 text-white/55"><div className="mb-1 flex items-center gap-2 font-semibold metallic-text"><Crown className="h-4 w-4 metallic-icon"/>Your plan access</div>{checking?"Checking your current plan…":access?planText:"Your access will be checked when you open Goal Planning."} {access?.tier==="free"&&<button type="button" className="ml-1 text-[#d8bd85] underline" onClick={()=>navigate("/upgrade")}>View Premium</button>}</div>:<p className="text-xs text-white/45">Sign in or create a free account to save your goal and check available planning limits.</p>}</div>:<p className="text-xs leading-5 text-white/45">We'll prepare your first reminder. You can choose its date, time and delivery method next.</p>}
-      {error&&<p className="text-sm text-red-300">{error}</p>}
+      {error&&<div role="alert" className="rounded-xl border border-red-400/25 bg-red-950/25 p-3 text-sm leading-6 text-red-200">{error}</div>}
       <Button className="h-12 w-full rounded-xl border border-[#f0d9a7]/30 bg-gradient-to-b from-[#f5dfad] via-[#c69d5b] to-[#89612e] font-semibold text-[#21190e] shadow-[0_9px_22px_-9px_rgba(205,165,96,.65)] hover:brightness-105" onClick={firstStep==="goal"&&user&&access&&!access.allowed?()=>navigate("/upgrade"):proceed} disabled={saving||checking}>{saving?"Getting things ready…":firstStep==="goal"&&!user?"Continue to sign in":firstStep==="goal"&&access&&!access.allowed?"View Premium options":firstStep==="goal"?"Start my first goal":"Create my first reminder"}<ArrowRight className="ml-2 h-4 w-4"/></Button>
      </div>}
-     <div className="mt-8 border-t border-white/10 pt-4 text-[11px] text-white/35">{branding.tagline}</div>
+     <div className="mt-6 flex flex-col gap-3 border-t border-white/10 pt-4 sm:flex-row sm:items-center sm:justify-between">
+      <span className="text-[11px] text-white/35">{branding.tagline}</span>
+      <button type="button" onClick={skipOnboarding} disabled={saving} className="self-start text-xs font-medium text-white/55 underline decoration-white/25 underline-offset-4 transition-colors hover:text-[#f0d9a7] disabled:opacity-40 sm:self-auto">Skip setup and go to RemGH</button>
+     </div>
     </div>
    </div>
   </section>
