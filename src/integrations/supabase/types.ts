@@ -844,6 +844,8 @@ export type Database = {
           interests: string[]
           location: string
           occupation: string
+          onboarding_completed_at: string | null
+          onboarding_path: string | null
           personal_goals: string[]
           phone_number: string
           preferred_hours_per_week: number | null
@@ -867,6 +869,8 @@ export type Database = {
           interests?: string[]
           location?: string
           occupation?: string
+          onboarding_completed_at?: string | null
+          onboarding_path?: string | null
           personal_goals?: string[]
           phone_number: string
           preferred_hours_per_week?: number | null
