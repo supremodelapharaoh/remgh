@@ -309,7 +309,6 @@ export type Database = {
           delivery_channels: string[]
           email: string
           email_recipients: string[] | null
-          goal_activity_id: string | null
           guest_id: string | null
           id: string
           is_guest: boolean
@@ -343,7 +342,6 @@ export type Database = {
           delivery_channels?: string[]
           email: string
           email_recipients?: string[] | null
-          goal_activity_id?: string | null
           guest_id?: string | null
           id?: string
           is_guest?: boolean
@@ -376,7 +374,6 @@ export type Database = {
           delivery_channels?: string[]
           email?: string
           email_recipients?: string[] | null
-          goal_activity_id?: string | null
           guest_id?: string | null
           id?: string
           is_guest?: boolean
@@ -549,75 +546,11 @@ export type Database = {
         }
         Relationships: []
       }
-      goal_planning_profiles: {
-        Row: { user_id: string; strengths: string[]; skills: string[]; experience: string; interests: string[]; constraints: string; preferred_hours_per_week: number | null; location: string; profile_completed_at: string | null; created_at: string; updated_at: string }
-        Insert: { user_id: string; strengths?: string[]; skills?: string[]; experience?: string; interests?: string[]; constraints?: string; preferred_hours_per_week?: number | null; location?: string; profile_completed_at?: string | null; created_at?: string; updated_at?: string }
-        Update: { user_id?: string; strengths?: string[]; skills?: string[]; experience?: string; interests?: string[]; constraints?: string; preferred_hours_per_week?: number | null; location?: string; profile_completed_at?: string | null; created_at?: string; updated_at?: string }
-        ComputedFields: never
-        Relationships: []
-      }
-      goal_plans: {
-        Row: { id: string; user_id: string; title: string; category: string; goal_statement: string; target_date: string | null; duration_days: number; status: string; assessment: Json; roadmap: Json; plan_version: number; approved_at: string | null; created_at: string; updated_at: string }
-        Insert: { id?: string; user_id: string; title: string; category?: string; goal_statement: string; target_date?: string | null; duration_days: number; status?: string; assessment?: Json; roadmap?: Json; plan_version?: number; approved_at?: string | null; created_at?: string; updated_at?: string }
-        Update: { id?: string; user_id?: string; title?: string; category?: string; goal_statement?: string; target_date?: string | null; duration_days?: number; status?: string; assessment?: Json; roadmap?: Json; plan_version?: number; approved_at?: string | null; created_at?: string; updated_at?: string }
-        ComputedFields: never
-        Relationships: []
-      }
-      goal_milestones: {
-        Row: { id: string; plan_id: string; user_id: string; title: string; description: string; sequence: number; target_date: string | null; status: string; created_at: string; updated_at: string }
-        Insert: { id?: string; plan_id: string; user_id: string; title: string; description?: string; sequence?: number; target_date?: string | null; status?: string; created_at?: string; updated_at?: string }
-        Update: { id?: string; plan_id?: string; user_id?: string; title?: string; description?: string; sequence?: number; target_date?: string | null; status?: string; created_at?: string; updated_at?: string }
-        ComputedFields: never
-        Relationships: []
-      }
-      goal_activities: {
-        Row: { id: string; plan_id: string; milestone_id: string | null; user_id: string; title: string; description: string; activity_date: string | null; duration_minutes: number | null; batch_number: number; sequence: number; status: string; reminder_id: string | null; completed_at: string | null; created_at: string; updated_at: string }
-        Insert: { id?: string; plan_id: string; milestone_id?: string | null; user_id: string; title: string; description?: string; activity_date?: string | null; duration_minutes?: number | null; batch_number?: number; sequence?: number; status?: string; reminder_id?: string | null; completed_at?: string | null; created_at?: string; updated_at?: string }
-        Update: { id?: string; plan_id?: string; milestone_id?: string | null; user_id?: string; title?: string; description?: string; activity_date?: string | null; duration_minutes?: number | null; batch_number?: number; sequence?: number; status?: string; reminder_id?: string | null; completed_at?: string | null; created_at?: string; updated_at?: string }
-        ComputedFields: never
-        Relationships: []
-      }
-      goal_activity_batches: {
-        Row: { id: string; plan_id: string; user_id: string; batch_number: number; start_date: string; end_date: string; summary: string; status: string; created_at: string; approved_at: string | null }
-        Insert: { id?: string; plan_id: string; user_id: string; batch_number: number; start_date: string; end_date: string; summary?: string; status?: string; created_at?: string; approved_at?: string | null }
-        Update: { id?: string; plan_id?: string; user_id?: string; batch_number?: number; start_date?: string; end_date?: string; summary?: string; status?: string; created_at?: string; approved_at?: string | null }
-        ComputedFields: never
-        Relationships: []
-      }
-      goal_plan_versions: {
-        Row: { id: string; plan_id: string; user_id: string; version_number: number; change_reason: string; snapshot: Json; created_at: string }
-        Insert: { id?: string; plan_id: string; user_id: string; version_number: number; change_reason?: string; snapshot: Json; created_at?: string }
-        Update: { id?: string; plan_id?: string; user_id?: string; version_number?: number; change_reason?: string; snapshot?: Json; created_at?: string }
-        ComputedFields: never
-        Relationships: []
-      }
-      goal_plan_regeneration_proposals: {
-        Row: { id: string; plan_id: string; user_id: string; proposed_title: string; proposed_assessment: Json; proposed_roadmap: Json; rationale: string; status: string; created_at: string; reviewed_at: string | null }
-        Insert: { id?: string; plan_id: string; user_id: string; proposed_title: string; proposed_assessment?: Json; proposed_roadmap?: Json; rationale?: string; status?: string; created_at?: string; reviewed_at?: string | null }
-        Update: { id?: string; plan_id?: string; user_id?: string; proposed_title?: string; proposed_assessment?: Json; proposed_roadmap?: Json; rationale?: string; status?: string; created_at?: string; reviewed_at?: string | null }
-        ComputedFields: never
-        Relationships: []
-      }
-      goal_activity_adjustments: {
-        Row: { id: string; user_id: string; plan_id: string; activity_id: string; original_date: string | null; proposed_date: string; rationale: string; status: string; created_at: string; reviewed_at: string | null }
-        Insert: { id?: string; user_id: string; plan_id: string; activity_id: string; original_date?: string | null; proposed_date: string; rationale?: string; status?: string; created_at?: string; reviewed_at?: string | null }
-        Update: { id?: string; user_id?: string; plan_id?: string; activity_id?: string; original_date?: string | null; proposed_date?: string; rationale?: string; status?: string; created_at?: string; reviewed_at?: string }
-        ComputedFields: never
-        Relationships: []
-      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      approve_goal_plan_regeneration: {
-        Args: { p_proposal_id: string }
-        Returns: Json
-      }
-      approve_goal_activity_adjustment: {
-        Args: { p_adjustment_id: string }
-        Returns: Json
-      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
