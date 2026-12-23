@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { getSupabaseFunctionError } from "@/lib/supabase-function-error";
 import type { FeatureKey } from "@/lib/entitlements";
 
 export type AiPromptKey =
@@ -48,7 +49,8 @@ export async function requestRemGhAi(
   });
 
   if (error) {
-    throw new AiGatewayError(error.message || "AI request failed");
+    const detail = await getSupabaseFunctionError(error, "The AI request could not be completed.");
+    throw new AiGatewayError(detail.message, detail.code, detail.status);
   }
   if (!data?.success || typeof data.content !== "string") {
     throw new AiGatewayError(
