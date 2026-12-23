@@ -17,7 +17,7 @@ export default function FirstRunEntry() {
         return;
       }
       const { data, error } = await supabase.from("profiles").select("onboarding_completed_at").eq("id", user.id).maybeSingle();
-      if (active) { setWelcome(!!error || !data?.onboarding_completed_at); setChecking(false); }
+      if (active) { setWelcome(!!error || !data?.onboarding_completed_at || !!localStorage.getItem("remgh_onboarding_goal_draft")); setChecking(false); }
     }
     void check();
     return () => { active = false; };
