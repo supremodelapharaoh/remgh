@@ -152,7 +152,7 @@ export default function Profile() {
         constraints: profile.constraints.trim(),
         preferred_hours_per_week: hours,
         ai_personalization_enabled: profile.ai_personalization_enabled,
-        profile_completed_at: completion >= 70 ? new Date().toISOString() : null,
+        profile_completed_at: completion >= 70 ? new Date().toISOString() : undefined,
       };
       const { data: updatedProfile, error } = await supabase
         .from("profiles")
@@ -162,23 +162,6 @@ export default function Profile() {
         .maybeSingle();
       if (error) throw error;
       if (!updatedProfile) throw new Error("Your profile record was not found. Please refresh and try again.");
-
-      // Keep the existing Goal Planning profile compatible with its current AI workflow.
-      // Only copy central profile data into that AI-specific record after explicit opt-in.
-      if (profile.ai_personalization_enabled) {
-        const { error: goalError } = await supabase.from("goal_planning_profiles").upsert({
-          user_id: user.id,
-          strengths: profilePayload.strengths,
-          skills: profilePayload.skills,
-          experience: profilePayload.experience,
-          interests: profilePayload.interests,
-          constraints: profilePayload.constraints,
-          location: profilePayload.location,
-          preferred_hours_per_week: hours,
-          profile_completed_at: new Date().toISOString(),
-        });
-        if (goalError) throw goalError;
-      }
 
       setStoredPhone(phoneToSave);
       toast({ title: "Profile saved", description: "Your information has been updated." });
