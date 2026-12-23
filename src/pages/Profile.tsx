@@ -154,10 +154,9 @@ export default function Profile() {
         ai_personalization_enabled: profile.ai_personalization_enabled,
         profile_completed_at: completion >= 70 ? new Date().toISOString() : null,
       };
-      const { id: _profileId, ...profileUpdate } = profilePayload;
       const { data: updatedProfile, error } = await supabase
         .from("profiles")
-        .update(profileUpdate)
+        .update(profilePayload)
         .eq("id", user.id)
         .select("id")
         .maybeSingle();
