@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Palette, Upload, Save, RotateCcw, Eye } from "lucide-react";
+import { Palette, Upload, Save, RotateCcw, Eye, Image as ImageIcon, Copyright } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useBranding, type AppBranding } from "@/lib/branding";
 import { useToast } from "@/hooks/use-toast";
@@ -7,62 +7,35 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-
-const defaults: AppBranding = {
-  app_name: "RemGH", tagline: "Simple reminders. Clear goals. Steady progress.", logo_url: null,
-  primary_color: "#FB9904", accent_color: "#B74D0A", background_color: "#17171F",
-  surface_color: "#242431", text_color: "#F7F7F7",
-};
-const fields: { key: keyof AppBranding; label: string; hint: string }[] = [
-  { key: "primary_color", label: "Primary highlight", hint: "Buttons, progress and key actions" },
-  { key: "accent_color", label: "Secondary accent", hint: "Secondary emphasis and decorative details" },
-  { key: "background_color", label: "App background", hint: "Main site-wide canvas" },
-  { key: "surface_color", label: "Card and panel surface", hint: "Cards, menus and elevated panels" },
-  { key: "text_color", label: "Main text", hint: "Primary readable text" },
+const defaults:AppBranding={app_name:"RemGH",tagline:"Simple reminders. Clear goals. Steady progress.",logo_url:null,favicon_url:null,footer_copyright:"© {year} RemGH. All rights reserved.",primary_color:"#FB9904",accent_color:"#B74D0A",background_color:"#17171F",surface_color:"#242431",text_color:"#F7F7F7"};
+const fields:{key:keyof AppBranding;label:string;hint:string}[]=[
+ {key:"primary_color",label:"Primary highlight",hint:"Main actions and selected states"},{key:"accent_color",label:"Secondary accent",hint:"Secondary emphasis"},{key:"background_color",label:"App background",hint:"Main page canvas"},{key:"surface_color",label:"Panel surface",hint:"Main content surfaces"},{key:"text_color",label:"Main text",hint:"Primary text colour"}
 ];
-
-export default function BrandingSettings() {
-  const { branding, refresh } = useBranding();
-  const { toast } = useToast();
-  const [form, setForm] = useState<AppBranding>(branding);
-  const [saving, setSaving] = useState(false);
-  const [uploading, setUploading] = useState(false);
-  useEffect(() => setForm(branding), [branding]);
-  const set = (key: keyof AppBranding, value: string | null) => setForm(v => ({ ...v, [key]: value }));
-  async function uploadLogo(file?: File) {
-    if (!file) return;
-    if (!file.type.startsWith("image/")) { toast({ title: "Choose an image file", variant: "destructive" }); return; }
-    if (file.size > 2 * 1024 * 1024) { toast({ title: "Logo must be under 2 MB", variant: "destructive" }); return; }
-    setUploading(true);
-    const ext = file.name.split(".").pop()?.toLowerCase() || "png";
-    const path = `logo-${Date.now()}.${ext}`;
-    const { error } = await supabase.storage.from("app-branding").upload(path, file, { upsert: true, contentType: file.type });
-    if (error) toast({ title: "Logo upload failed", description: error.message, variant: "destructive" });
-    else {
-      const { data } = supabase.storage.from("app-branding").getPublicUrl(path);
-      set("logo_url", data.publicUrl);
-      toast({ title: "Logo uploaded", description: "Save branding to publish the new logo." });
-    }
-    setUploading(false);
-  }
-  async function save() {
-    setSaving(true);
-    const { error } = await (supabase as any).from("app_branding_settings").upsert({ id: true, ...form, updated_at: new Date().toISOString() });
-    if (error) toast({ title: "Could not save branding", description: error.message, variant: "destructive" });
-    else { await refresh(); toast({ title: "Branding updated", description: "The new identity is now applied across RemGH." }); }
-    setSaving(false);
-  }
-  return <div className="mx-auto max-w-5xl space-y-6">
-    <div className="flex items-center gap-3"><div className="rounded-2xl bg-primary/15 p-3"><Palette className="h-6 w-6 text-primary" /></div><div><h1 className="text-2xl font-bold">Brand & Appearance</h1><p className="text-sm text-muted-foreground">Control the identity and visual theme used throughout RemGH.</p></div></div>
-    <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
-      <Card><CardHeader><CardTitle>App identity</CardTitle><CardDescription>These details appear on the welcome screen, navigation and app surfaces.</CardDescription></CardHeader><CardContent className="space-y-5">
-        <div className="space-y-2"><Label htmlFor="brand-name">App name</Label><Input id="brand-name" value={form.app_name} onChange={e=>set("app_name",e.target.value)} maxLength={40}/></div>
-        <div className="space-y-2"><Label htmlFor="brand-tagline">Tagline</Label><Input id="brand-tagline" value={form.tagline} onChange={e=>set("tagline",e.target.value)} maxLength={100}/></div>
-        <div className="space-y-2"><Label>Logo</Label><div className="flex flex-wrap items-center gap-3"><div className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-2xl border bg-muted">{form.logo_url ? <img src={form.logo_url} alt="Brand logo preview" className="h-full w-full object-contain"/> : <span className="text-2xl font-black text-primary">{form.app_name.slice(0,1) || "R"}</span>}</div><div className="space-y-2"><Input aria-label="Logo image URL" placeholder="https://… or upload an image" value={form.logo_url || ""} onChange={e=>set("logo_url",e.target.value || null)}/><label className="inline-flex cursor-pointer items-center gap-2 text-sm text-primary"><Upload className="h-4 w-4"/>{uploading ? "Uploading…" : "Upload logo (PNG, SVG, JPG)" }<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="hidden" disabled={uploading} onChange={e=>void uploadLogo(e.target.files?.[0])}/></label></div></div><p className="text-xs text-muted-foreground">Transparent PNG or SVG works best. Maximum 2 MB.</p></div>
-        <div className="border-t pt-5"><h3 className="mb-4 font-semibold">Colour system</h3><div className="grid gap-4 sm:grid-cols-2">{fields.map(field=><div key={field.key} className="space-y-2"><Label htmlFor={field.key}>{field.label}</Label><div className="flex items-center gap-3"><input id={field.key} type="color" value={String(form[field.key])} onChange={e=>set(field.key,e.target.value)} className="h-10 w-14 cursor-pointer rounded border bg-transparent p-1"/><Input value={String(form[field.key])} onChange={e=>set(field.key,e.target.value)} pattern="^#[0-9A-Fa-f]{6}$" maxLength={7}/></div><p className="text-xs text-muted-foreground">{field.hint}</p></div>)}</div></div>
-        <div className="flex flex-wrap gap-2"><Button onClick={()=>void save()} disabled={saving||uploading}><Save className="mr-2 h-4 w-4"/>{saving?"Saving…":"Save branding"}</Button><Button variant="outline" onClick={()=>setForm(defaults)}><RotateCcw className="mr-2 h-4 w-4"/>Restore Highlight-inspired defaults</Button></div>
-      </CardContent></Card>
-      <Card className="h-fit overflow-hidden"><CardHeader><CardTitle className="flex items-center gap-2"><Eye className="h-4 w-4"/>Live preview</CardTitle><CardDescription>Preview of your app identity and palette.</CardDescription></CardHeader><CardContent><div className="rounded-2xl p-5" style={{background:form.background_color,color:form.text_color}}><div className="flex items-center gap-3">{form.logo_url?<img src={form.logo_url} alt="" className="h-9 w-9 rounded-lg object-contain"/>:<div className="flex h-9 w-9 items-center justify-center rounded-xl font-bold" style={{background:form.primary_color,color:"#17171F"}}>{form.app_name.slice(0,1)}</div>}<span className="font-bold">{form.app_name}</span></div><h2 className="mt-8 text-2xl font-bold leading-tight">Make time for what matters.</h2><p className="mt-2 text-sm opacity-70">{form.tagline}</p><div className="mt-7 rounded-xl p-4" style={{background:form.surface_color}}><p className="text-xs opacity-60">TODAY'S HIGHLIGHT</p><p className="mt-2 font-semibold">Focus on your priorities</p><div className="mt-4 h-2 overflow-hidden rounded-full bg-black/20"><div className="h-full w-2/3 rounded-full" style={{background:form.primary_color}}/></div></div><button className="mt-5 w-full rounded-xl px-4 py-3 text-sm font-bold" style={{background:form.primary_color,color:"#17171F"}}>Get started</button></div></CardContent></Card>
-    </div>
-  </div>;
+export default function BrandingSettings(){
+ const {branding,refresh}=useBranding();const {toast}=useToast();const [form,setForm]=useState<AppBranding>(branding);const [saving,setSaving]=useState(false);const [uploading,setUploading]=useState(false);
+ useEffect(()=>setForm(branding),[branding]);const set=(key:keyof AppBranding,value:string|null)=>setForm(v=>({...v,[key]:value}));
+ async function uploadAsset(file:File|undefined,kind:"logo"|"favicon"){
+  if(!file)return;const allowed=kind==="favicon"?["image/png","image/x-icon","image/vnd.microsoft.icon","image/svg+xml","image/webp"]:["image/png","image/jpeg","image/webp","image/svg+xml"];
+  if(!allowed.includes(file.type)){toast({title:"Unsupported image format",description:kind==="favicon"?"Use PNG, ICO, SVG or WebP.":"Use PNG, JPG, WebP or SVG.",variant:"destructive"});return;}
+  if(file.size>2*1024*1024){toast({title:"Image must be under 2 MB",variant:"destructive"});return;}
+  setUploading(true);const ext=file.name.split(".").pop()?.toLowerCase()||(kind==="favicon"?"png":"png");const path=`${kind}-${Date.now()}.${ext}`;
+  const {error}=await supabase.storage.from("app-branding").upload(path,file,{upsert:true,contentType:file.type});
+  if(error)toast({title:"Upload failed",description:error.message,variant:"destructive"});else{const {data}=supabase.storage.from("app-branding").getPublicUrl(path);set(kind==="logo"?"logo_url":"favicon_url",data.publicUrl);toast({title:`${kind==="logo"?"Logo":"Favicon"} uploaded`,description:"Save branding to publish this change."});}
+  setUploading(false);
+ }
+ async function save(){setSaving(true);const {error}=await(supabase as any).from("app_branding_settings").upsert({id:true,...form,updated_at:new Date().toISOString()});if(error)toast({title:"Could not save branding",description:error.message,variant:"destructive"});else{await refresh();toast({title:"Branding updated",description:"Your identity, favicon and footer are now published site-wide."});}setSaving(false);}
+ return <div className="mx-auto max-w-6xl space-y-7">
+  <div><div className="text-xs font-semibold uppercase tracking-[.24em] text-primary">Application settings</div><h1 className="mt-2 text-3xl font-bold tracking-tight">Brand & Appearance</h1><p className="mt-2 max-w-2xl text-sm text-muted-foreground">A single source of truth for RemGH's identity across every screen.</p></div>
+  <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+   <Card className="app-panel"><CardHeader><CardTitle>Identity</CardTitle><CardDescription>Name, logo and browser tab appearance.</CardDescription></CardHeader><CardContent className="space-y-5">
+    <div className="space-y-2"><Label>Application name</Label><Input value={form.app_name} maxLength={40} onChange={e=>set("app_name",e.target.value)}/></div>
+    <div className="space-y-2"><Label>Tagline</Label><Input value={form.tagline} maxLength={100} onChange={e=>set("tagline",e.target.value)}/></div>
+    {(["logo","favicon"] as const).map(kind=>{const key=kind==="logo"?"logo_url":"favicon_url";const url=form[key];return <div key={kind} className="space-y-2"><Label>{kind==="logo"?"Application logo":"Browser favicon"}</Label><div className="flex items-center gap-3 rounded-xl border border-border/70 p-3"><div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-secondary">{url?<img src={url} alt={kind+" preview"} className="h-full w-full object-contain"/>:<ImageIcon className="h-5 w-5 text-muted-foreground"/>}</div><div className="min-w-0 flex-1"><Input value={url||""} onChange={e=>set(key,e.target.value||null)} placeholder="Paste image URL"/><label className="mt-2 inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-primary"><Upload className="h-3.5 w-3.5"/>{uploading?"Uploading…":`Upload ${kind}`}<input className="hidden" type="file" accept={kind==="favicon"?".ico,.png,.svg,.webp,image/png,image/svg+xml,image/webp,image/x-icon":"image/png,image/jpeg,image/webp,image/svg+xml"} disabled={uploading} onChange={e=>void uploadAsset(e.target.files?.[0],kind)}/></label></div></div><p className="text-xs text-muted-foreground">{kind==="favicon"?"Square 32×32 or 48×48 image recommended. PNG, SVG, WebP or ICO; max 2 MB.":"Transparent PNG or SVG recommended; max 2 MB."}</p></div>;})}
+   </CardContent></Card>
+   <Card className="app-panel"><CardHeader><CardTitle className="flex items-center gap-2"><Eye className="h-4 w-4"/>Live preview</CardTitle><CardDescription>How your app identity will appear.</CardDescription></CardHeader><CardContent><div className="overflow-hidden rounded-xl border border-white/10 bg-[#191920] shadow-2xl"><div className="flex items-center gap-2 border-b border-white/10 bg-black/20 px-3 py-2"><span className="h-2 w-2 rounded-full bg-red-400/70"/><span className="h-2 w-2 rounded-full bg-yellow-300/70"/><span className="h-2 w-2 rounded-full bg-green-400/70"/><div className="ml-2 flex items-center gap-2 rounded-md bg-white/5 px-2 py-1 text-[10px] text-white/60">{form.favicon_url&&<img src={form.favicon_url} alt="" className="h-3 w-3"/>}{form.app_name}</div></div><div className="p-5 text-white"><div className="flex items-center gap-3">{form.logo_url&&<img src={form.logo_url} alt="" className="h-8 w-8 object-contain"/>}<strong className="metallic-text">{form.app_name}</strong></div><h3 className="mt-7 text-xl font-semibold">Make room for what <span className="metallic-text">matters.</span></h3><p className="mt-2 text-xs text-white/50">{form.tagline}</p><div className="mt-9 border-t border-white/10 pt-3 text-[10px] text-white/35">{(form.footer_copyright||"© {year} {app}. All rights reserved.").replaceAll("{year}",String(new Date().getFullYear())).replaceAll("{app}",form.app_name)}</div></div></div></CardContent></Card>
+  </div>
+  <Card className="app-panel"><CardHeader><CardTitle className="flex items-center gap-2"><Palette className="h-4 w-4"/>Colour and material</CardTitle><CardDescription>Set the palette used across shared components and page surfaces.</CardDescription></CardHeader><CardContent><div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{fields.map(f=><div key={f.key} className="space-y-2"><Label>{f.label}</Label><div className="flex items-center gap-3"><input type="color" value={String(form[f.key])} onChange={e=>set(f.key,e.target.value)} className="h-10 w-12 cursor-pointer rounded border bg-transparent p-1"/><Input value={String(form[f.key])} maxLength={7} onChange={e=>set(f.key,e.target.value)}/></div><p className="text-xs text-muted-foreground">{f.hint}</p></div>)}</div></CardContent></Card>
+  <Card className="app-panel"><CardHeader><CardTitle className="flex items-center gap-2"><Copyright className="h-4 w-4"/>Footer copyright</CardTitle><CardDescription>Displayed in the site footer. Use {"{year}"} and {"{app}"} as automatic placeholders.</CardDescription></CardHeader><CardContent className="space-y-2"><Label>Copyright note</Label><Input value={form.footer_copyright} maxLength={180} onChange={e=>set("footer_copyright",e.target.value)}/><p className="text-xs text-muted-foreground">Example: © {"{year}"} {"{app}"}. All rights reserved.</p></CardContent></Card>
+  <div className="flex flex-wrap gap-2"><Button onClick={()=>void save()} disabled={saving||uploading}><Save className="mr-2 h-4 w-4"/>{saving?"Saving changes…":"Save appearance"}</Button><Button variant="outline" onClick={()=>setForm(defaults)}><RotateCcw className="mr-2 h-4 w-4"/>Restore defaults</Button></div>
+ </div>;
 }
