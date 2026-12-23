@@ -831,28 +831,70 @@ export type Database = {
       }
       profiles: {
         Row: {
+          ai_personalization_enabled: boolean
+          bio: string
+          constraints: string
           created_at: string
+          education: string
           email: string | null
+          experience: string
           full_name: string | null
           id: string
+          industry: string
+          interests: string[]
+          location: string
+          occupation: string
+          personal_goals: string[]
           phone_number: string
+          preferred_hours_per_week: number | null
+          profile_completed_at: string | null
+          skills: string[]
+          strengths: string[]
           updated_at: string
         }
         ComputedFields: never
         Insert: {
+          ai_personalization_enabled?: boolean
+          bio?: string
+          constraints?: string
           created_at?: string
+          education?: string
           email?: string | null
+          experience?: string
           full_name?: string | null
           id: string
+          industry?: string
+          interests?: string[]
+          location?: string
+          occupation?: string
+          personal_goals?: string[]
           phone_number: string
+          preferred_hours_per_week?: number | null
+          profile_completed_at?: string | null
+          skills?: string[]
+          strengths?: string[]
           updated_at?: string
         }
         Update: {
+          ai_personalization_enabled?: boolean
+          bio?: string
+          constraints?: string
           created_at?: string
+          education?: string
           email?: string | null
+          experience?: string
           full_name?: string | null
           id?: string
+          industry?: string
+          interests?: string[]
+          location?: string
+          occupation?: string
+          personal_goals?: string[]
           phone_number?: string
+          preferred_hours_per_week?: number | null
+          profile_completed_at?: string | null
+          skills?: string[]
+          strengths?: string[]
           updated_at?: string
         }
         Relationships: []
