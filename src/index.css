@@ -71,6 +71,9 @@
     background: linear-gradient(145deg,rgba(255,255,255,.075),rgba(255,255,255,.012) 42%,rgba(0,0,0,.2));
     box-shadow: inset 0 1px 0 rgba(255,255,255,.09), 0 18px 40px -25px rgba(0,0,0,.95);
   }
+  /* Shared icon finish: a muted champagne-metal sheen, not flat yellow. */
+  svg.lucide { color: #d9bd82; filter: drop-shadow(0 1px 0 rgba(255,255,255,.14)) drop-shadow(0 3px 5px rgba(0,0,0,.48)); }
+  button.bg-\[linear-gradient\(180deg\,\#fff1c9_0\%\,\#e4c27b_20\%\,\#b8893e_54\%\,\#8d642c_100\%\)\] svg.lucide { color: #60451f; filter: drop-shadow(0 1px 0 rgba(255,255,255,.28)); }
   [data-radix-popper-content-wrapper] [role="menu"],
   [data-radix-popper-content-wrapper] [role="listbox"] {
     border-color: rgba(255,255,255,.12);
