@@ -81,8 +81,9 @@ export default function GoalPlanning() {
 
   async function load() {
     if (!user) return;
-    const [{ data: profile }, { data: savedPlans }, { data: savedActivities }, { data: savedAdjustments }, { data: savedBatches }, { data: savedVersions }, { data: savedProposals }, entitlement] = await Promise.all([
+    const [{ data: profile }, { data: sharedProfile }, { data: savedPlans }, { data: savedActivities }, { data: savedAdjustments }, { data: savedBatches }, { data: savedVersions }, { data: savedProposals }, entitlement] = await Promise.all([
       supabase.from("goal_planning_profiles").select("*").eq("user_id", user.id).maybeSingle(),
+      supabase.from("profiles").select("strengths, skills, experience, interests, constraints, preferred_hours_per_week, location, ai_personalization_enabled").eq("id", user.id).maybeSingle(),
       supabase.from("goal_plans").select("*").order("updated_at", { ascending: false }),
       supabase.from("goal_activities").select("*").order("activity_date", { ascending: true }).order("sequence", { ascending: true }),
       supabase.from("goal_activity_adjustments").select("*").order("created_at", { ascending: false }),
@@ -94,15 +95,16 @@ export default function GoalPlanning() {
     setGoalAccess(entitlement);
     const configuredMax = entitlement.max_goal_duration_days ?? (entitlement.tier === "premium" ? 3650 : 3);
     setDuration((current) => String(Math.min(Math.max(1, Number(current) || 3), configuredMax)));
-    if (profile) {
-      setStrengths((profile.strengths ?? []).join(", "));
-      setSkills((profile.skills ?? []).join(", "));
-      setExperience(profile.experience ?? "");
-      setInterests((profile.interests ?? []).join(", "));
-      setConstraints(profile.constraints ?? "");
-      setHours(profile.preferred_hours_per_week?.toString() ?? "5");
-      setLocation(profile.location ?? "");
-      setProfileSaved(true);
+    if (profile || sharedProfile?.ai_personalization_enabled) {
+      const mayReuseSharedProfile = sharedProfile?.ai_personalization_enabled === true;
+      setStrengths(((mayReuseSharedProfile && sharedProfile.strengths?.length ? sharedProfile.strengths : profile?.strengths) ?? []).join(", "));
+      setSkills(((mayReuseSharedProfile && sharedProfile.skills?.length ? sharedProfile.skills : profile?.skills) ?? []).join(", "));
+      setExperience((mayReuseSharedProfile && sharedProfile.experience ? sharedProfile.experience : profile?.experience) ?? "");
+      setInterests(((mayReuseSharedProfile && sharedProfile.interests?.length ? sharedProfile.interests : profile?.interests) ?? []).join(", "));
+      setConstraints((mayReuseSharedProfile && sharedProfile.constraints ? sharedProfile.constraints : profile?.constraints) ?? "");
+      setHours((mayReuseSharedProfile && sharedProfile.preferred_hours_per_week != null ? sharedProfile.preferred_hours_per_week : profile?.preferred_hours_per_week)?.toString() ?? "5");
+      setLocation((mayReuseSharedProfile && sharedProfile.location ? sharedProfile.location : profile?.location) ?? "");
+      setProfileSaved(!!profile);
     }
     setPlans((savedPlans ?? []) as GoalPlan[]);
     const activityGroups: Record<string, GoalActivity[]> = {};
