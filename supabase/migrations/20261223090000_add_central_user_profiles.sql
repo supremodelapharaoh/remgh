@@ -15,7 +15,9 @@ ALTER TABLE public.profiles
   ADD COLUMN IF NOT EXISTS constraints text NOT NULL DEFAULT '',
   ADD COLUMN IF NOT EXISTS preferred_hours_per_week numeric(5,2),
   ADD COLUMN IF NOT EXISTS ai_personalization_enabled boolean NOT NULL DEFAULT false,
-  ADD COLUMN IF NOT EXISTS profile_completed_at timestamptz;
+  ADD COLUMN IF NOT EXISTS profile_completed_at timestamptz,
+  ADD COLUMN IF NOT EXISTS onboarding_path text,
+  ADD COLUMN IF NOT EXISTS onboarding_completed_at timestamptz;
 
 ALTER TABLE public.profiles
   DROP CONSTRAINT IF EXISTS profiles_preferred_hours_per_week_check;
@@ -35,6 +37,10 @@ FROM auth.users u
 LEFT JOIN public.profiles p ON p.id = u.id
 WHERE p.id IS NULL
 ON CONFLICT (id) DO NOTHING;
+
+-- Existing accounts have already passed first-run onboarding. New profiles
+-- created after this migration keep onboarding_completed_at null.
+UPDATE public.profiles SET onboarding_completed_at = now() WHERE onboarding_completed_at IS NULL;
 
 -- Carry forward information users already entered in Goal Planning.
 UPDATE public.profiles p
