@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { getSupabaseFunctionError } from "@/lib/supabase-function-error";
 
 export type FeatureKey =
   | "ai.goal_planning"
@@ -34,6 +35,8 @@ export async function checkFeatureEntitlement(
     },
   });
 
-  if (error) throw error;
+  if (error) {
+    throw await getSupabaseFunctionError(error, "Could not verify access to this feature.");
+  }
   return data as FeatureEntitlement;
 }
