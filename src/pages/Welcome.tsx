@@ -68,9 +68,9 @@ export default function Welcome({ onComplete }: { onComplete: () => void }) {
     if (firstStep === "goal") navigate("/goals", { state: { onboarding: true } });
   }
 
-  const limit = access?.max_goal_duration_days;
+  const limit = access?.max_goal_duration_days ?? (access?.tier === "free" ? 3 : null);
   const planText = access?.tier === "free"
-    ? limit != null ? `Your Free plan allows goals up to ${limit} day(s). Premium offers the longer planning allowance configured for that plan.`
+    ? limit != null ? `Your Free plan allows goals up to ${limit} day(s). Premium offers longer goal timelines and expanded AI planning, subject to the current plan settings.`
       : "Your Free plan has configured AI Goal Planning limits. You can review Premium options at any time."
     : "Your Premium access follows the goal-planning allowance configured for your account.";
 
