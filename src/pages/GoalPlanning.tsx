@@ -133,6 +133,15 @@ export default function GoalPlanning() {
 
   useEffect(() => { void load(); }, [user?.id]);
 
+  useEffect(() => {
+    if (!user) return;
+    const savedGoal = localStorage.getItem("remgh_onboarding_goal_draft");
+    if (savedGoal) {
+      setGoal(savedGoal);
+      localStorage.removeItem("remgh_onboarding_goal_draft");
+    }
+  }, [user?.id]);
+
   const split = (value: string) => value.split(",").map((v) => v.trim()).filter(Boolean);
 
   async function generatePlan() {

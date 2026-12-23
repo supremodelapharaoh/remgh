@@ -2,7 +2,7 @@ import { useNavigate, useLocation } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth";
 import { useIsAdmin } from "@/lib/useAdmin";
-import { Bell, List, Plus, LogOut, LogIn, Settings, Wallet, UserRound } from "lucide-react";
+import { Bell, List, Plus, LogOut, LogIn, Settings, Wallet, UserRound, Target } from "lucide-react";
 
 export default function AppHeader() {
   const navigate = useNavigate();
@@ -32,6 +32,11 @@ export default function AppHeader() {
           >
             <List className="mr-1 h-4 w-4" /> List
           </Button>
+          {user && (
+            <Button variant={location.pathname === "/goals" ? "default" : "ghost"} size="sm" onClick={() => navigate("/goals")}>
+              <Target className="mr-1 h-4 w-4" /> Goals
+            </Button>
+          )}
           {user && (
             <Button
               variant={location.pathname === "/wallet" ? "default" : "ghost"}

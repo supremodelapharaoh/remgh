@@ -7,7 +7,7 @@ import { AuthProvider, RequireAuth } from "@/lib/auth";
 import { ImpersonationProvider } from "@/lib/impersonation";
 import ImpersonationBanner from "@/components/ImpersonationBanner";
 import Auth from "./pages/Auth";
-import CreateReminder from "./pages/CreateReminder";
+import FirstRunEntry from "./pages/FirstRunEntry";
 import Reminders from "./pages/Reminders";
 import Success from "./pages/Success";
 import NotFound from "./pages/NotFound";
@@ -45,7 +45,7 @@ const App = () => (
             <ImpersonationBanner />
             <Routes>
               <Route path="/auth" element={<Auth />} />
-              <Route path="/" element={<CreateReminder />} />
+              <Route path="/" element={<FirstRunEntry />} />
               <Route path="/reminders" element={<Reminders />} />
               <Route path="/goals" element={<RequireAuth><GoalPlanning /></RequireAuth>} />
               <Route path="/profile" element={<RequireAuth><Profile /></RequireAuth>} />
