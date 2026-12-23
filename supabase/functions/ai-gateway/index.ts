@@ -58,7 +58,26 @@ Deno.serve(async (req) => {
     if (!/^[a-z][a-z0-9_]{1,49}$/.test(promptKey) || input === undefined || input === null) {
       return json({ error: "prompt_key and input are required" }, 400);
     }
-    const inputText = typeof input === "string" ? input : JSON.stringify(input);
+
+    // Reuse the authenticated user's central profile across AI features only
+    // when the user has explicitly enabled AI personalisation.
+    let enrichedInput: unknown = input;
+    const { data: sharedProfile, error: sharedProfileError } = await userClient
+      .from("profiles")
+      .select("bio, location, occupation, industry, education, experience, skills, strengths, interests, personal_goals, constraints, preferred_hours_per_week, ai_personalization_enabled")
+      .eq("id", authData.user.id)
+      .maybeSingle();
+    if (sharedProfileError) {
+      // Profile enrichment is optional; do not break existing AI requests if profile data is unavailable.
+      console.warn("AI profile context could not be loaded:", sharedProfileError.message);
+    } else if (sharedProfile?.ai_personalization_enabled) {
+      const { ai_personalization_enabled: _consent, ...profileContext } = sharedProfile;
+      enrichedInput = input && typeof input === "object" && !Array.isArray(input)
+        ? { ...(input as Record<string, unknown>), shared_user_profile: profileContext }
+        : { user_input: input, shared_user_profile: profileContext };
+    }
+
+    const inputText = typeof enrichedInput === "string" ? enrichedInput : JSON.stringify(enrichedInput);
     if (!inputText || inputText.length > 100000) return json({ error: "Input is empty or too large" }, 413);
 
     admin = createClient(supabaseUrl, serviceRoleKey);
