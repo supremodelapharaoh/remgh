@@ -6,7 +6,8 @@ export type AiPromptKey =
   | "goal_planning"
   | "capacity_manager"
   | "financial_intelligence"
-  | "networking";
+  | "networking"
+  | "linkedin_profile_import";
 
 export interface AiGatewayResponse {
   success: true;
@@ -67,4 +68,5 @@ export const AI_PROMPT_FEATURE: Record<AiPromptKey, FeatureKey> = {
   capacity_manager: "ai.capacity_manager",
   financial_intelligence: "ai.financial_intelligence",
   networking: "ai.networking",
+  linkedin_profile_import: "ai.linkedin_profile_import",
 };
