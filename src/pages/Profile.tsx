@@ -208,9 +208,9 @@ export default function Profile() {
         instruction: "Extract only facts explicitly stated in this supplied profile. Return one JSON object with keys full_name, bio, location, occupation, industry, education, experience, skills, strengths, interests. Use strings for scalar fields and arrays of strings for list fields. Use empty values when unknown. Do not infer sensitive traits or invent facts."
       });
       const raw = response.content.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
-      const extracted = JSON.parse(raw);
-      const scalar = (key) => typeof extracted[key] === "string" ? extracted[key].trim() : "";
-      const list = (key) => Array.isArray(extracted[key]) ? extracted[key].filter((item) => typeof item === "string").map((item) => item.trim()).filter(Boolean).join(", ") : "";
+      const extracted: Record<string, unknown> = JSON.parse(raw);
+      const scalar = (key: string) => typeof extracted[key] === "string" ? extracted[key].trim() : "";
+      const list = (key: string) => Array.isArray(extracted[key]) ? extracted[key].filter((item) => typeof item === "string").map((item) => item.trim()).filter(Boolean).join(", ") : "";
       const next = {
         ...profile, full_name: profile.full_name || scalar("full_name"), bio: profile.bio || scalar("bio"),
         location: profile.location || scalar("location"), occupation: profile.occupation || scalar("occupation"),
