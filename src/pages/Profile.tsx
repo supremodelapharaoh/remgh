@@ -185,7 +185,14 @@ export default function Profile() {
   async function importLinkedInProfile() {
     if (!user) return;
     const url = profile.linkedin_url.trim();
-    if (!/^https?:\\/\\/(www\\.)?linkedin\\.com\\/(in|pub)\\/[^\\s]+$/i.test(url)) {
+    let parsedUrl: URL;
+    try {
+      parsedUrl = new URL(url);
+    } catch {
+      toast({ title: "Check your LinkedIn URL", description: "Enter a valid public LinkedIn profile URL.", variant: "destructive" });
+      return;
+    }
+    if (!["linkedin.com", "www.linkedin.com"].includes(parsedUrl.hostname.toLowerCase()) || !/^\/(in|pub)\//i.test(parsedUrl.pathname)) {
       toast({ title: "Check your LinkedIn URL", description: "Enter a valid public LinkedIn profile URL.", variant: "destructive" });
       return;
     }
@@ -200,7 +207,7 @@ export default function Profile() {
         linkedin_url: url, profile_text: sourceText,
         instruction: "Extract only facts explicitly stated in this supplied profile. Return one JSON object with keys full_name, bio, location, occupation, industry, education, experience, skills, strengths, interests. Use strings for scalar fields and arrays of strings for list fields. Use empty values when unknown. Do not infer sensitive traits or invent facts."
       });
-      const raw = response.content.trim().replace(/^\`\`\`(?:json)?\\s*/i, "").replace(/\\s*\`\`\`$/, "");
+      const raw = response.content.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
       const extracted = JSON.parse(raw);
       const scalar = (key) => typeof extracted[key] === "string" ? extracted[key].trim() : "";
       const list = (key) => Array.isArray(extracted[key]) ? extracted[key].filter((item) => typeof item === "string").map((item) => item.trim()).filter(Boolean).join(", ") : "";
