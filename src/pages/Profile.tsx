@@ -9,7 +9,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, UserRound, ShieldCheck, BriefcaseBusiness, Sparkles } from "lucide-react";
+import { requestRemGhAi } from "@/lib/ai-gateway";
+import { Loader2, UserRound, ShieldCheck, BriefcaseBusiness, Sparkles, Linkedin, FileText } from "lucide-react";
 
 type ProfileForm = {
   full_name: string;
@@ -27,12 +28,13 @@ type ProfileForm = {
   constraints: string;
   preferred_hours_per_week: string;
   ai_personalization_enabled: boolean;
+  linkedin_url: string;
 };
 
 const emptyProfile: ProfileForm = {
   full_name: "", phone_number: "", bio: "", location: "", occupation: "", industry: "",
   education: "", experience: "", skills: "", strengths: "", interests: "", personal_goals: "",
-  constraints: "", preferred_hours_per_week: "", ai_personalization_enabled: false,
+  constraints: "", preferred_hours_per_week: "", ai_personalization_enabled: false, linkedin_url: "",
 };
 
 const splitList = (value: string) => value.split(",").map((item) => item.trim()).filter(Boolean);
@@ -59,6 +61,8 @@ export default function Profile() {
   const [newPassword, setNewPassword] = useState("");
   const [changingEmail, setChangingEmail] = useState(false);
   const [changingPassword, setChangingPassword] = useState(false);
+  const [linkedinProfileText, setLinkedinProfileText] = useState("");
+  const [importingLinkedin, setImportingLinkedin] = useState(false);
 
   useEffect(() => {
     if (!user) return;
@@ -93,6 +97,7 @@ export default function Profile() {
         constraints: row?.constraints || goalProfile?.constraints || "",
         preferred_hours_per_week: (row?.preferred_hours_per_week ?? goalProfile?.preferred_hours_per_week)?.toString() ?? "",
         ai_personalization_enabled: row?.ai_personalization_enabled ?? false,
+        linkedin_url: row?.linkedin_url ?? "",
       });
       setLoading(false);
     }
@@ -154,6 +159,7 @@ export default function Profile() {
         constraints: profile.constraints.trim(),
         preferred_hours_per_week: hours,
         ai_personalization_enabled: profile.ai_personalization_enabled,
+        linkedin_url: profile.linkedin_url.trim() || null,
         profile_completed_at: completion >= 70 ? new Date().toISOString() : undefined,
       };
       const { data: updatedProfile, error } = await supabase
@@ -173,6 +179,58 @@ export default function Profile() {
     } finally {
       setSaving(false);
     }
+  }
+
+
+  async function importLinkedInProfile() {
+    if (!user) return;
+    const url = profile.linkedin_url.trim();
+    let parsedUrl: URL;
+    try {
+      parsedUrl = new URL(url);
+    } catch {
+      toast({ title: "Check your LinkedIn URL", description: "Enter a valid public LinkedIn profile URL.", variant: "destructive" });
+      return;
+    }
+    if (!["linkedin.com", "www.linkedin.com"].includes(parsedUrl.hostname.toLowerCase()) || !/^\/(in|pub)\//i.test(parsedUrl.pathname)) {
+      toast({ title: "Check your LinkedIn URL", description: "Enter a valid public LinkedIn profile URL.", variant: "destructive" });
+      return;
+    }
+    const sourceText = linkedinProfileText.trim();
+    if (sourceText.length < 100) {
+      toast({ title: "Add your LinkedIn profile content", description: "Paste your LinkedIn profile text or an exported profile. RemGH cannot reliably read LinkedIn pages directly.", variant: "destructive" });
+      return;
+    }
+    setImportingLinkedin(true);
+    try {
+      const response = await requestRemGhAi("linkedin_profile_import", {
+        linkedin_url: url, profile_text: sourceText,
+        instruction: "Extract only facts explicitly stated in this supplied profile. Return one JSON object with keys full_name, bio, location, occupation, industry, education, experience, skills, strengths, interests. Use strings for scalar fields and arrays of strings for list fields. Use empty values when unknown. Do not infer sensitive traits or invent facts."
+      });
+      const raw = response.content.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+      const extracted: Record<string, unknown> = JSON.parse(raw);
+      const scalar = (key: string) => typeof extracted[key] === "string" ? extracted[key].trim() : "";
+      const list = (key: string) => Array.isArray(extracted[key]) ? extracted[key].filter((item) => typeof item === "string").map((item) => item.trim()).filter(Boolean).join(", ") : "";
+      const next = {
+        ...profile, full_name: profile.full_name || scalar("full_name"), bio: profile.bio || scalar("bio"),
+        location: profile.location || scalar("location"), occupation: profile.occupation || scalar("occupation"),
+        industry: profile.industry || scalar("industry"), education: profile.education || scalar("education"),
+        experience: profile.experience || scalar("experience"), skills: profile.skills || list("skills"),
+        strengths: profile.strengths || list("strengths"), interests: profile.interests || list("interests"),
+      };
+      setProfile(next);
+      const { error } = await supabase.from("profiles").update({
+        linkedin_url: url, full_name: next.full_name, bio: next.bio, location: next.location,
+        occupation: next.occupation, industry: next.industry, education: next.education,
+        experience: next.experience, skills: splitList(next.skills), strengths: splitList(next.strengths),
+        interests: splitList(next.interests), linkedin_imported_at: new Date().toISOString(),
+      }).eq("id", user.id);
+      if (error) throw error;
+      setLinkedinProfileText("");
+      toast({ title: "LinkedIn information imported", description: "Empty profile fields were filled. Review and edit them before saving." });
+    } catch (error) {
+      toast({ title: "LinkedIn import could not be completed", description: error instanceof Error ? error.message : "Please try again.", variant: "destructive" });
+    } finally { setImportingLinkedin(false); }
   }
 
   async function changeEmail(e: React.FormEvent) {
@@ -246,7 +304,29 @@ export default function Profile() {
             </CardContent>
           </Card>
 
+          
           <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2"><Linkedin className="h-5 w-5" /> LinkedIn profile import</CardTitle>
+              <CardDescription>Use information you provide from LinkedIn to prefill your RemGH professional profile.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-2"><Label htmlFor="linkedin_url">LinkedIn profile URL</Label><Input id="linkedin_url" type="url" placeholder="https://www.linkedin.com/in/your-profile" value={profile.linkedin_url} onChange={(e) => update("linkedin_url", e.target.value)} /></div>
+              <div className="space-y-2">
+                <Label htmlFor="linkedin_profile_text">LinkedIn profile content</Label>
+                <Textarea id="linkedin_profile_text" rows={7} value={linkedinProfileText} onChange={(e) => setLinkedinProfileText(e.target.value)} placeholder="Paste the text from your LinkedIn About, Experience, Education and Skills sections here..." />
+                <p className="text-xs text-muted-foreground">LinkedIn restricts automated access to profile pages, so a URL alone cannot reliably import profile details. Paste your profile text or content from a LinkedIn data export. RemGH sends it to the configured AI service only when you click Import.</p>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xs text-muted-foreground">Only empty profile fields are filled. Existing information is preserved.</p>
+                <Button type="button" variant="outline" onClick={importLinkedInProfile} disabled={importingLinkedin || !profile.linkedin_url.trim() || linkedinProfileText.trim().length < 100}>
+                  {importingLinkedin ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileText className="mr-2 h-4 w-4" />}
+                  {importingLinkedin ? "Importing..." : "Import profile with AI"}
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+<Card>
             <CardHeader><CardTitle className="flex items-center gap-2"><BriefcaseBusiness className="h-5 w-5" /> Professional background</CardTitle><CardDescription>Skills and experience help relevant AI features avoid generic recommendations.</CardDescription></CardHeader>
             <CardContent className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2"><Label htmlFor="occupation">Occupation / role</Label><Input id="occupation" value={profile.occupation} onChange={(e) => update("occupation", e.target.value)} /></div>

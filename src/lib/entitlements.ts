@@ -5,7 +5,8 @@ export type FeatureKey =
   | "ai.goal_planning"
   | "ai.capacity_manager"
   | "ai.financial_intelligence"
-  | "ai.networking";
+  | "ai.networking"
+  | "ai.linkedin_profile_import";
 
 export interface FeatureEntitlement {
   allowed: boolean;
